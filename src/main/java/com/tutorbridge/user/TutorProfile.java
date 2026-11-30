@@ -174,4 +174,75 @@ public class TutorProfile extends BaseEntity {
     public void setRatingCount(int ratingCount) {
         this.ratingCount = ratingCount;
     }
+
+    /** Computes profile completeness (0-100) across 8 fields including optional bio. */
+    public int completeness() {
+        int filled = 0;
+        if (institution != null && !institution.isBlank()) {
+            filled++;
+        }
+        if (bio != null && !bio.isBlank()) {
+            filled++;
+        }
+        if (subjects != null && !subjects.isEmpty()) {
+            filled++;
+        }
+        if (classLevels != null && !classLevels.isEmpty()) {
+            filled++;
+        }
+        if (mediums != null && !mediums.isEmpty()) {
+            filled++;
+        }
+        if (preferredAreas != null && !preferredAreas.isEmpty()) {
+            filled++;
+        }
+        if (salaryMin != null && salaryMin > 0) {
+            filled++;
+        }
+        if (salaryMax != null && salaryMax > 0) {
+            filled++;
+        }
+        return Math.round((filled * 100.0f) / 8.0f);
+    }
+
+    /** Returns true when all required fields for applying to a tuition post are set (bio is optional). */
+    public boolean isReadyToApply() {
+        return institution != null && !institution.isBlank()
+                && subjects != null && !subjects.isEmpty()
+                && classLevels != null && !classLevels.isEmpty()
+                && mediums != null && !mediums.isEmpty()
+                && preferredAreas != null && !preferredAreas.isEmpty()
+                && salaryMin != null && salaryMin > 0
+                && salaryMax != null && salaryMax >= salaryMin;
+    }
+
+    public void addRating(int rating) {
+        double total = (this.ratingAvg * this.ratingCount) + rating;
+        this.ratingCount++;
+        this.ratingAvg = roundTwoDecimals(total / this.ratingCount);
+    }
+
+    public void replaceRating(int oldRating, int newRating) {
+        if (this.ratingCount <= 0) {
+            addRating(newRating);
+            return;
+        }
+        double total = (this.ratingAvg * this.ratingCount) - oldRating + newRating;
+        this.ratingAvg = roundTwoDecimals(Math.max(0.0, total / this.ratingCount));
+    }
+
+    public void removeRating(int rating) {
+        if (this.ratingCount <= 1) {
+            this.ratingCount = 0;
+            this.ratingAvg = 0.0;
+            return;
+        }
+        double total = (this.ratingAvg * this.ratingCount) - rating;
+        this.ratingCount--;
+        this.ratingAvg = roundTwoDecimals(Math.max(0.0, total / this.ratingCount));
+    }
+
+    private static double roundTwoDecimals(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
 }
