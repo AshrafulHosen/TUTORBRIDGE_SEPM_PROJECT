@@ -31,6 +31,12 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
+matching:
+  weights:
+    subject: 0.5
+    location: 0.3
+    salary: 0.2
+
 server:
   error:
     include-message: never
