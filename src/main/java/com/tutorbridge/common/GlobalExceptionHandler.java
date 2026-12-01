@@ -14,6 +14,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -69,6 +71,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "Validation Failed",
                 "Please check the highlighted fields and try again.",
                 errors);
+    }
+
+    @ExceptionHandler({BadCredentialsException.class, DisabledException.class})
+    public ProblemDetail handleCredentialsOrDisabled(AuthenticationException ex) {
+        String detail = ex.getMessage() != null && !ex.getMessage().isBlank()
+                ? ex.getMessage()
+                : "Please sign in to continue.";
+        return problem(HttpStatus.UNAUTHORIZED, "Unauthorized", detail, Map.of());
     }
 
     @ExceptionHandler(AuthenticationException.class)

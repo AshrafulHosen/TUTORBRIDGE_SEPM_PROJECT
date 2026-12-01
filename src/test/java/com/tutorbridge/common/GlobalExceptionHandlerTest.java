@@ -19,6 +19,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -116,6 +118,22 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void badCredentialsReturns401WithMessage() throws Exception {
+        mockMvc.perform(get("/test/bad-credentials"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("Invalid email or password."));
+    }
+
+    @Test
+    void disabledAccountReturns401WithMessage() throws Exception {
+        mockMvc.perform(get("/test/disabled"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("Your account has been suspended."));
+    }
+
+    @Test
     void accessDeniedReturns403() throws Exception {
         mockMvc.perform(get("/test/forbidden"))
                 .andExpect(status().isForbidden())
@@ -189,7 +207,17 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/auth")
         void auth() {
-            throw new BadCredentialsException("Bad credentials");
+            throw new InsufficientAuthenticationException("Authentication required");
+        }
+
+        @GetMapping("/bad-credentials")
+        void badCredentials() {
+            throw new BadCredentialsException("Invalid email or password.");
+        }
+
+        @GetMapping("/disabled")
+        void disabled() {
+            throw new DisabledException("Your account has been suspended.");
         }
 
         @GetMapping("/forbidden")
