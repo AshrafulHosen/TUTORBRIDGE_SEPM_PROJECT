@@ -21,6 +21,22 @@ A tuition-matching platform for Khulna built with Java 21, Spring Boot 3.5, Post
    ./mvnw verify
    ```
 
+## Run with Docker
+All runtime configuration and credentials are loaded from `.env` (no default passwords are embedded in `docker-compose.yml`).
+
+1. Create `.env` from the template and replace all placeholder secrets:
+   ```bash
+   cp .env.example .env
+   ```
+   Ensure `JWT_SECRET` is at least 32 characters long and `DB_PASSWORD` / `ADMIN_PASSWORD` are set.
+2. Build and start PostgreSQL 16 and the TutorBridge API:
+   ```bash
+   docker compose down -v && docker compose up --build
+   ```
+3. Verify health and Swagger UI:
+   - Health check: `http://localhost:${PORT}/actuator/health`
+   - Swagger UI: `http://localhost:${PORT}/swagger-ui.html`
+
 ## Git Workflow & Branch Protection
 - `main`: Protected release branch.
 - `develop`: Protected integration branch (PRs require 1 approval and green CI).
