@@ -24,3 +24,13 @@ jobs:
 
       - name: Build, test, and verify coverage
         run: sh mvnw -B verify
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-and-coverage-reports
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+            target/site/jacoco/
