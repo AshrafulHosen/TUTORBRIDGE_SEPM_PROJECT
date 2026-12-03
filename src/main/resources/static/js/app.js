@@ -32,7 +32,9 @@
         user: null,
         currentView: null,
         currentParams: null,
-        lastFocus: null
+        lastFocus: null,
+        lastUnreadCount: 0,
+        notifTimer: null
     };
 
     const reducedMotion = () =>
@@ -379,6 +381,95 @@
         return Promise.resolve();
     }
 
+    async function pollNotifications() {
+        const bellBtn = document.getElementById("notif-bell-btn");
+        const badge = document.getElementById("notif-badge");
+        if (!bellBtn || !badge || !global.Api.getToken()) {
+            return;
+        }
+        try {
+            const data = await global.Api.notifications.list();
+            const unread = Number(data && data.unreadCount) || 0;
+            badge.textContent = String(unread);
+            badge.classList.toggle("hidden", unread === 0);
+            if (unread > state.lastUnreadCount && !reducedMotion()) {
+                bellBtn.classList.remove("bell-ring");
+                void bellBtn.offsetWidth;
+                bellBtn.classList.add("bell-ring");
+            }
+            state.lastUnreadCount = unread;
+        } catch (_) {
+            // Notifications endpoint may not be active yet; ignore polling errors silently
+        }
+    }
+
+    async function openNotificationsSheet() {
+        openSheet("Notifications", '<p class="stat-label">Loading notifications…</p>');
+        try {
+            const data = await global.Api.notifications.list();
+            const items = (data && data.items) || [];
+            const html =
+                '<div class="toolbar">' +
+                '<span class="stat-label">' + escapeHtml((data && data.unreadCount) || 0) + " unread</span>" +
+                '<button id="notif-read-all-btn" type="button" class="btn btn-secondary">Mark all as read</button>' +
+                "</div>" +
+                (items.length === 0
+                    ? '<div class="empty-state"><h2>All caught up</h2><p>No notifications yet.</p></div>'
+                    : '<div class="card-stack">' +
+                      items
+                          .map(
+                              (item) =>
+                                  '<button type="button" class="notif-item ' +
+                                  (item.read ? "" : "unread") +
+                                  '" data-link="' +
+                                  escapeHtml(item.link || "") +
+                                  '">' +
+                                  "<div>" + escapeHtml(item.message) + "</div>" +
+                                  '<div class="stat-label">' + escapeHtml(item.createdAt || "") + "</div>" +
+                                  "</button>"
+                          )
+                          .join("") +
+                      "</div>");
+
+            openSheet("Notifications", html, (bodyEl) => {
+                const readAllBtn = bodyEl.querySelector("#notif-read-all-btn");
+                if (readAllBtn) {
+                    readAllBtn.addEventListener("click", async () => {
+                        try {
+                            await global.Api.notifications.readAll();
+                            state.lastUnreadCount = 0;
+                            const badge = document.getElementById("notif-badge");
+                            if (badge) {
+                                badge.textContent = "0";
+                                badge.classList.add("hidden");
+                            }
+                            bodyEl.querySelectorAll(".notif-item.unread").forEach((el) => el.classList.remove("unread"));
+                            toast("All notifications marked as read.", "success");
+                        } catch (err) {
+                            toast(err.message || "Could not mark notifications as read.", "error");
+                        }
+                    });
+                }
+                bodyEl.querySelectorAll(".notif-item").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const link = btn.dataset.link;
+                        closeSheet();
+                        if (link && link.startsWith("#")) {
+                            global.location.hash = link;
+                        }
+                    });
+                });
+            });
+        } catch (err) {
+            openSheet(
+                "Notifications",
+                '<div class="error-state"><h2>Could not load notifications</h2><p>' +
+                    escapeHtml(err.message || "Please try again.") +
+                    "</p></div>"
+            );
+        }
+    }
+
     function setupGlobalEvents() {
         document.getElementById("sheet-close-btn").addEventListener("click", closeSheet);
         document.getElementById("sheet-backdrop").addEventListener("click", (e) => {
@@ -404,6 +495,8 @@
             const open = sidebar.classList.toggle("open");
             mobileBtn.setAttribute("aria-expanded", String(open));
         });
+
+        document.getElementById("notif-bell-btn").addEventListener("click", openNotificationsSheet);
 
         document.getElementById("sign-out-btn").addEventListener("click", async () => {
             const ok = await confirmDialog("Sign out", "Sign out of your TutorBridge session?", "Sign out", false);
@@ -445,6 +538,8 @@
 
             const { view, params } = parseHash(user.role);
             await renderView(view, params, true);
+            pollNotifications();
+            state.notifTimer = global.setInterval(pollNotifications, 30000);
         } catch (err) {
             if (err && err.status === 401) {
                 return;
