@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create account · TutorBridge</title>
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="auth-body">
+    <main class="auth-container">
+        <div class="auth-card">
+            <div class="brand auth-brand">
+                <span class="brand-mark" aria-hidden="true">TB</span>
+                <span class="brand-name">TutorBridge</span>
+            </div>
+            <h1 class="auth-heading">Create your account</h1>
+            <p class="auth-subheading">Choose how you want to use TutorBridge.</p>
+
+            <div id="auth-error" class="alert alert-error hidden" role="alert"></div>
+
+            <form id="register-form" novalidate>
+                <fieldset class="role-fieldset">
+                    <legend class="field-label">I am joining as a</legend>
+                    <div class="role-cards">
+                        <label class="role-card">
+                            <input type="radio" name="role" value="GUARDIAN" checked>
+                            <span class="role-card-title">Guardian</span>
+                            <span class="role-card-desc">Post tuition and hire a tutor</span>
+                        </label>
+                        <label class="role-card">
+                            <input type="radio" name="role" value="TUTOR">
+                            <span class="role-card-title">Tutor</span>
+                            <span class="role-card-desc">Get matched and apply to tuition</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <div class="field">
+                    <label for="reg-name">Full name</label>
+                    <input id="reg-name" name="name" type="text" autocomplete="name" required placeholder="Farhana Akter">
+                    <p id="err-name" class="field-error" aria-live="polite"></p>
+                </div>
+
+                <div class="field">
+                    <label for="reg-email">Email</label>
+                    <input id="reg-email" name="email" type="email" autocomplete="email" required placeholder="you@example.com">
+                    <p id="err-email" class="field-error" aria-live="polite"></p>
+                </div>
+
+                <div class="field">
+                    <label for="reg-phone">Phone number</label>
+                    <input id="reg-phone" name="phone" type="tel" autocomplete="tel" required placeholder="01711000111">
+                    <p id="err-phone" class="field-error" aria-live="polite"></p>
+                </div>
+
+                <div class="field">
+                    <label for="reg-password">Password</label>
+                    <div class="password-wrap">
+                        <input id="reg-password" name="password" type="password" autocomplete="new-password" required>
+                        <button type="button" class="btn btn-ghost password-toggle" data-toggle-for="reg-password" aria-label="Show password">Show</button>
+                    </div>
+                    <ul id="password-hints" class="password-hints" aria-live="polite">
+                        <li id="hint-length">8–72 characters</li>
+                        <li id="hint-letter">At least one letter</li>
+                        <li id="hint-digit">At least one digit</li>
+                    </ul>
+                    <p id="err-password" class="field-error" aria-live="polite"></p>
+                </div>
+
+                <button id="register-submit" type="submit" class="btn btn-primary btn-full">Create account</button>
+            </form>
+
+            <p class="auth-footer">
+                Already have an account? <a href="/login.html">Sign in</a>
+            </p>
+        </div>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+</body>
+</html>

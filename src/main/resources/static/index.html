@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TutorBridge</title>
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+    <a class="skip-link" href="#view-root">Skip to content</a>
+
+    <div class="app-shell">
+        <aside class="sidebar" aria-label="Primary navigation">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true">TB</span>
+                <span class="brand-name">TutorBridge</span>
+            </div>
+            <nav id="nav-list" class="nav-list"></nav>
+            <div class="sidebar-footer">
+                <div class="user-card">
+                    <div id="user-name" class="user-name">Loading…</div>
+                    <div id="user-role" class="user-role"></div>
+                </div>
+                <button id="sign-out-btn" type="button" class="btn btn-secondary btn-full">Sign out</button>
+            </div>
+        </aside>
+
+        <div class="main-column">
+            <header class="topbar">
+                <button id="mobile-nav-btn" type="button" class="btn btn-ghost mobile-only" aria-label="Toggle navigation" aria-expanded="false">Menu</button>
+                <h1 id="page-title" class="page-title">Dashboard</h1>
+                <div class="topbar-actions">
+                    <button id="notif-bell-btn" type="button" class="btn btn-ghost notif-btn" aria-label="Notifications" aria-expanded="false">
+                        <span>Alerts</span>
+                        <span id="notif-badge" class="badge hidden">0</span>
+                    </button>
+                </div>
+            </header>
+
+            <main id="view-root" class="view-root" tabindex="-1">
+                <div class="skeleton-stack" aria-busy="true" aria-label="Loading">
+                    <div class="skeleton skeleton-title"></div>
+                    <div class="skeleton skeleton-card"></div>
+                    <div class="skeleton skeleton-card"></div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <div id="sheet-backdrop" class="overlay hidden" aria-hidden="true">
+        <section id="sheet-panel" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">
+            <header class="sheet-header">
+                <h2 id="sheet-title" class="sheet-title">Details</h2>
+                <button id="sheet-close-btn" type="button" class="btn btn-ghost" aria-label="Close panel">Close</button>
+            </header>
+            <div id="sheet-body" class="sheet-body"></div>
+        </section>
+    </div>
+
+    <div id="dialog-backdrop" class="overlay hidden" aria-hidden="true">
+        <section id="dialog-panel" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-message" tabindex="-1">
+            <h2 id="dialog-title" class="dialog-title">Confirm action</h2>
+            <p id="dialog-message" class="dialog-message"></p>
+            <div class="dialog-actions">
+                <button id="dialog-cancel-btn" type="button" class="btn btn-secondary">Cancel</button>
+                <button id="dialog-confirm-btn" type="button" class="btn btn-primary">Confirm</button>
+            </div>
+        </section>
+    </div>
+
+    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/views/guardian.js"></script>
+    <script src="/js/views/tutor.js"></script>
+    <script src="/js/views/admin.js"></script>
+    <script src="/js/app.js"></script>
+</body>
+</html>
