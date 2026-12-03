@@ -1,0 +1,15 @@
+.git
+.gitignore
+.github
+.env
+.env.*
+!.env.example
+.idea
+.vscode
+.mvn
+mvnw
+mvnw.cmd
+target
+docs
+*.md
+*.log
