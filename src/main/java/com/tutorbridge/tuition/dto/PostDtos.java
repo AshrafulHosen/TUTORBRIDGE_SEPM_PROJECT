@@ -69,7 +69,10 @@ public final class PostDtos {
             String description,
             PostStatus status,
             Instant createdAt,
-            Instant updatedAt) {
+            Instant updatedAt,
+            Boolean reviewed,
+            Long acceptedApplicationId,
+            String acceptedTutorName) {
     }
 
     public record MinePostResponse(

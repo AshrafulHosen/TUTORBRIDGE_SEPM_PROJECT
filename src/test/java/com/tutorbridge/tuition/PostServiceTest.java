@@ -18,6 +18,7 @@ import com.tutorbridge.common.event.DomainEvents;
 import com.tutorbridge.matching.MatchPart;
 import com.tutorbridge.matching.MatchResult;
 import com.tutorbridge.matching.MatchingService;
+import com.tutorbridge.review.ReviewRepository;
 import com.tutorbridge.support.Fixtures;
 import com.tutorbridge.tuition.dto.PostDtos.CreatePostRequest;
 import com.tutorbridge.tuition.dto.PostDtos.CreatePostResponse;
@@ -60,6 +61,9 @@ class PostServiceTest {
 
     @Mock
     private ApplicationRepository applicationRepository;
+
+    @Mock
+    private ReviewRepository reviewRepository;
 
     @Mock
     private MatchingService matchingService;
