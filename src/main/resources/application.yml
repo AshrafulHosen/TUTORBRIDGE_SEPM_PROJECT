@@ -1,0 +1,57 @@
+spring:
+  application:
+    name: tutorbridge
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  zone: Asia/Dhaka
+  jwt:
+    secret: ${JWT_SECRET}
+    issuer: tutorbridge
+    ttl-minutes: 60
+  admin:
+    email: ${ADMIN_EMAIL}
+    password: ${ADMIN_PASSWORD}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+  info:
+    env:
+      enabled: true
+  metrics:
+    tags:
+      application: tutorbridge
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+info:
+  app:
+    name: TutorBridge
+    version: 0.0.1-SNAPSHOT
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+matching:
+  weights:
+    subject: 0.5
+    location: 0.3
+    salary: 0.2
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never

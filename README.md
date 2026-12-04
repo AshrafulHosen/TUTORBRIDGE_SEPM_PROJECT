@@ -1,1 +1,187 @@
-"# TUTORBRIDGE_SEPM_PROJECT" 
+# TutorBridge
+
+[![CI](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/ci.yml/badge.svg)](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/ci.yml)
+[![CD](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/cd.yml/badge.svg)](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/cd.yml)
+
+A tuition-matching platform for Khulna built with Java 21, Spring Boot 3.5, PostgreSQL 16, and Spring Security.
+
+## Roles
+- **ADMIN**: Verifies tutors, suspends and restores accounts, views platform stats and audit logs.
+- **TUTOR** (seller): Completes a tuition profile, browses matched posts, applies, attends demos.
+- **GUARDIAN** (buyer): Posts tuition requirements, reviews matched applicants, shortlists, schedules demos, accepts tutors, and writes reviews.
+
+## Tech Stack
+- Java 21, Spring Boot 3.5, Maven (`./mvnw`)
+- Spring Web, Spring Data JPA, Flyway, PostgreSQL 16
+- Spring Security (Stateless HS256 JWT + BCrypt)
+- Springdoc OpenAPI (`/swagger-ui.html`) & Actuator
+- JUnit 5, Mockito, Testcontainers, JaCoCo (70% line coverage gate)
+
+## Getting Started (Local Development)
+1. Copy `.env.example` to `.env` and fill in local values, or use the `dev` Spring profile with a local PostgreSQL 16 database.
+2. Run tests and coverage verification:
+   ```bash
+   ./mvnw verify
+   ```
+
+## Run with Docker
+All runtime configuration and credentials are loaded from `.env` (no default passwords are embedded in `docker-compose.yml`).
+
+1. Create `.env` from the template and replace all placeholder secrets:
+   ```bash
+   cp .env.example .env
+   ```
+   Ensure `JWT_SECRET` is at least 32 characters long and `DB_PASSWORD` / `ADMIN_PASSWORD` are set.
+2. Build and start PostgreSQL 16 and the TutorBridge API:
+   ```bash
+   docker compose down -v && docker compose up --build
+   ```
+3. Verify health and Swagger UI:
+   - Health check: `http://localhost:${PORT}/actuator/health`
+   - Swagger UI: `http://localhost:${PORT}/swagger-ui.html`
+
+## Git Workflow & Branch Protection
+- `main`: Protected release branch.
+- `develop`: Protected integration branch (PRs require 1 approval and green CI).
+- Feature work uses short-lived branches (`feature/*`, `chore/*`, `fix/*`, `docs/*`) merged via PRs into `develop`.
+- See [Branch Protection Rules](docs/branch-protection.md) for full details.
+
+## CI/CD
+
+TutorBridge automates quality checks on every pull request and deploys automatically from `main` to Render once CI passes.
+
+```mermaid
+flowchart LR
+    F["feature/* PR"] --> CI1["CI (Build, test & coverage)"]
+    CI1 --> D["develop"]
+    D --> R["Release PR (develop -> main)"]
+    R --> CI2["CI on main"]
+    CI2 --> M["main"]
+    M --> CD["CD (Render Deploy Hook + Health Poll)"]
+    CD --> RN["Render Production"]
+```
+
+- **CI (`.github/workflows/ci.yml`):** Runs `sh mvnw -B verify` (unit tests, Testcontainers integration tests, and JaCoCo 70% line-coverage gate), uploads test/coverage reports, and verifies the Docker image builds.
+- **CD (`.github/workflows/cd.yml`):** Triggers after `CI` succeeds on `main` (or via manual `workflow_dispatch`), calls the Render deploy hook, and polls `/actuator/health` every 15 seconds for up to 10 minutes until it returns `UP`.
+
+### Required GitHub Actions Secrets
+
+| Secret | Purpose |
+|---|---|
+| `RENDER_DEPLOY_HOOK` | Render Web Service deploy hook URL (`POST` triggers a fresh Docker deploy with Auto-Deploy off) |
+| `RENDER_URL` | Public base URL of the Render Web Service (e.g., `https://tutorbridge.onrender.com`) used to poll `/actuator/health` |
+
+## Deployment
+
+TutorBridge ships as a single multi-stage Docker image ([Dockerfile](Dockerfile)) with all runtime configuration supplied through environment variables. Both Render (primary) and Railway (secondary) run the exact same image and environment contract.
+
+### Shared Environment Contract
+
+| Variable | Required | Description |
+|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | Yes | Set to `prod` in cloud deployments |
+| `PORT` | Platform-set | HTTP port (`8080` default in Docker; injected automatically by Render/Railway) |
+| `DB_URL` | Yes | JDBC URL (`jdbc:postgresql://<host>:<port>/<database>`) |
+| `DB_USER` | Yes | PostgreSQL username |
+| `DB_PASSWORD` | Yes | PostgreSQL password |
+| `JWT_SECRET` | Yes | HS256 signing key (at least 32 random bytes) |
+| `ADMIN_EMAIL` | Yes | Initial admin account email seeded by `V2__SeedAdmin` |
+| `ADMIN_PASSWORD` | Yes | Initial admin password (hashed with BCrypt 12 on first boot) |
+
+### 1. Render (Primary Production)
+1. **Provision PostgreSQL:** Create a new **Render PostgreSQL** instance and copy its internal host, port, database name, username, and password.
+2. **Create Web Service:** Connect the GitHub repository, select **Runtime: Docker**, branch `main`, **Auto-Deploy: Off** (handled by GitHub Actions `cd.yml`), and **Health Check Path:** `/actuator/health`.
+3. **Configure Environment Variables:** Set `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the Render dashboard.
+4. **Wire CD:** Copy the service's **Deploy Hook** URL into GitHub repository secrets as `RENDER_DEPLOY_HOOK`, and add the public service URL as `RENDER_URL`. Every merge to `main` with green CI automatically triggers deployment and polls `/actuator/health`.
+
+### 2. Railway (Secondary Deployment)
+The repository includes [railway.json](railway.json) configured with `DOCKERFILE` builder, `/actuator/health` health check, and `ON_FAILURE` restart policy.
+
+1. **Authenticate and initialize:**
+   ```bash
+   railway login
+   railway init
+   ```
+2. **Add PostgreSQL:**
+   ```bash
+   railway add --database postgres
+   ```
+3. **Set service variables** (referencing Railway's Postgres variables):
+   - `SPRING_PROFILES_ACTIVE=prod`
+   - `DB_URL=jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`
+   - `DB_USER=${{Postgres.PGUSER}}`
+   - `DB_PASSWORD=${{Postgres.PGPASSWORD}}`
+   - `JWT_SECRET=<32+ byte random string>`
+   - `ADMIN_EMAIL=<admin email>`
+   - `ADMIN_PASSWORD=<admin password>`
+4. **Deploy and expose:**
+   ```bash
+   railway up
+   railway domain
+   ```
+5. **Smoke test:** Open `https://<your-railway-domain>/actuator/health` and verify `{"status":"UP"}`, then sign in via `/login.html` or `/swagger-ui.html`.
+
+### Platform Comparison
+
+| Aspect | Render (Primary) | Railway (Secondary) |
+|---|---|---|
+| **Deploy trigger** | GitHub Actions `cd.yml` via `RENDER_DEPLOY_HOOK` after `main` CI passes | `railway up` CLI or GitHub auto-deploy |
+| **Build method** | `Dockerfile` (multi-stage Maven + Temurin 21 JRE) | `Dockerfile` via `railway.json` |
+| **Database** | Render Managed PostgreSQL 16 | Railway Managed PostgreSQL 16 |
+| **Env vars** | Configured in Render Environment tab (`DB_URL`, `JWT_SECRET`, etc.) | Configured in Railway Variables tab using `${{Postgres.*}}` references |
+| **Health check** | `/actuator/health` (polled by Render & `cd.yml`) | `/actuator/health` (configured in `railway.json`) |
+
+## Monitoring
+
+TutorBridge uses Spring Boot Actuator and Micrometer to export Prometheus metrics. The optional
+Docker Compose `monitoring` profile starts Prometheus (15-second scrape interval) and Grafana with
+an automatically provisioned Prometheus data source and TutorBridge dashboard. Prometheus scrapes
+`app:8080/actuator/prometheus` on the internal Compose network. The monitoring web interfaces bind
+to localhost only; this profile does not change Render or Railway deployment.
+
+Actuator exposes `/actuator/health`, `/actuator/info`, `/actuator/metrics`, and
+`/actuator/prometheus`. Health and Prometheus are public for health checks and scraping; info and
+metrics require an authenticated JWT. Other Actuator endpoints, including `env` and `heapdump`,
+are not exposed. The info endpoint reports the application name and version. All metrics have
+`application=tutorbridge`; HTTP request-duration histogram buckets support the P95 latency panel.
+
+| Business metric | Meaning |
+|---|---|
+| `tutorbridge_posts_total` | Successfully committed tuition-post creations (Micrometer counter `tutorbridge.posts.created`; the Prometheus exporter strips its reserved `_created` suffix) |
+| `tutorbridge_applications_submitted_total` | Successfully committed application submissions |
+| `tutorbridge_applications_accepted_total` | Applications transitioned to ACCEPTED, counted once |
+| `tutorbridge_logins_total{result="success"}` | Successful token-issuing logins |
+| `tutorbridge_logins_total{result="failure"}` | Rejected credential, suspended-account, or rate-limited login attempts |
+| `tutorbridge_posts_open` | Current count of OPEN posts, queried from PostgreSQL at scrape time |
+
+Counters are process-lifetime values and reset when the application restarts; the open-post gauge
+reflects current database state. Tags contain no email addresses, user IDs, tokens, or passwords.
+The dashboard also shows HTTP request rate, P95 latency, 5xx percentage, JVM heap, and active
+HikariCP database connections.
+
+1. Copy `.env.example` to a local `.env` and replace the placeholders. In addition to the normal
+   database/JWT/admin variables, set `GRAFANA_ADMIN_USER` and a strong
+   `GRAFANA_ADMIN_PASSWORD`. `.env` is Git-ignored; do not commit it.
+2. Start the stack: `docker compose --profile monitoring up --build -d`.
+3. Confirm containers with `docker compose --profile monitoring ps`, then open:
+   - App health: `http://localhost:8080/actuator/health` (or the host `PORT` in `.env`)
+   - Prometheus targets: `http://localhost:9090/targets` (the `tutorbridge` target should be **UP**)
+   - Grafana: `http://localhost:3000` (sign in using the `.env` Grafana credentials, then open
+     **Dashboards → TutorBridge → TutorBridge — Monitoring**)
+4. To inspect exported data, open `/actuator/prometheus` or query
+   `tutorbridge_posts_total` in Prometheus. Generate local development activity if the
+   counters are still zero. The Grafana dashboard is provisioned automatically; no import is needed.
+5. Stop only the monitoring interfaces with
+   `docker compose --profile monitoring stop prometheus grafana`. To stop the entire local stack
+   while retaining its named data volumes, use `docker compose --profile monitoring down` (without
+   `-v`).
+
+Monitoring screenshots captured from the local stack:
+
+![Prometheus target health showing the TutorBridge target UP](docs/screenshots/monitoring/prometheus-targets.png)
+
+![Provisioned TutorBridge Grafana dashboard showing live monitoring panels](docs/screenshots/monitoring/grafana-dashboard.png)
+
+![TutorBridge Grafana dashboard showing posts, applications, logins, and open-post metrics](docs/screenshots/monitoring/grafana-business-metrics.png)
+
+![TutorBridge Actuator health endpoint reporting UP](docs/screenshots/monitoring/application-health.png)

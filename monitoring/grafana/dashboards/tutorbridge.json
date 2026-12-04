@@ -1,0 +1,96 @@
+{
+  "uid": "tutorbridge-overview",
+  "title": "TutorBridge — Monitoring",
+  "tags": ["tutorbridge", "spring-boot"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "id": 1, "title": "HTTP requests per second by URI", "type": "timeseries",
+      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum by (uri) (rate(http_server_requests_seconds_count{application=\"tutorbridge\",uri!~\"/actuator/.*\"}[5m]))", "legendFormat": "{{uri}}"}],
+      "fieldConfig": {"defaults": {"unit": "reqps", "min": 0}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}}
+    },
+    {
+      "id": 2, "title": "HTTP P95 latency", "type": "timeseries",
+      "gridPos": {"x": 8, "y": 0, "w": 8, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{application=\"tutorbridge\",uri!~\"/actuator/.*\"}[5m])))", "legendFormat": "P95"}],
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []}
+    },
+    {
+      "id": 3, "title": "HTTP 5xx error rate", "description": "5xx responses as a percentage of all non-Actuator HTTP responses over five minutes.", "type": "timeseries",
+      "gridPos": {"x": 16, "y": 0, "w": 8, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "100 * (sum(rate(http_server_requests_seconds_count{application=\"tutorbridge\",status=~\"5..\",uri!~\"/actuator/.*\"}[5m])) or vector(0)) / clamp_min(sum(rate(http_server_requests_seconds_count{application=\"tutorbridge\",uri!~\"/actuator/.*\"}[5m])), 1e-9)", "legendFormat": "5xx %"}],
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []}
+    },
+    {
+      "id": 4, "title": "JVM heap used", "type": "timeseries",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(jvm_memory_used_bytes{application=\"tutorbridge\",area=\"heap\"})", "legendFormat": "Heap used"}],
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": []}
+    },
+    {
+      "id": 5, "title": "HikariCP active database connections", "type": "timeseries",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(hikaricp_connections_active{application=\"tutorbridge\"})", "legendFormat": "Active connections"}],
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []}
+    },
+    {
+      "id": 6, "title": "Posts created", "type": "stat",
+      "gridPos": {"x": 0, "y": 16, "w": 8, "h": 5},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(tutorbridge_posts_total{application=\"tutorbridge\"})", "legendFormat": "Posts"}],
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "values": false}}
+    },
+    {
+      "id": 7, "title": "Applications submitted", "type": "stat",
+      "gridPos": {"x": 8, "y": 16, "w": 8, "h": 5},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(tutorbridge_applications_submitted_total{application=\"tutorbridge\"})", "legendFormat": "Applications"}],
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "values": false}}
+    },
+    {
+      "id": 8, "title": "Applications accepted", "type": "stat",
+      "gridPos": {"x": 16, "y": 16, "w": 8, "h": 5},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(tutorbridge_applications_accepted_total{application=\"tutorbridge\"})", "legendFormat": "Accepted"}],
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "values": false}}
+    },
+    {
+      "id": 9, "title": "Successful logins", "type": "stat",
+      "gridPos": {"x": 0, "y": 21, "w": 8, "h": 5},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(tutorbridge_logins_total{application=\"tutorbridge\",result=\"success\"})", "legendFormat": "Success"}],
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "values": false}}
+    },
+    {
+      "id": 10, "title": "Failed logins", "type": "stat",
+      "gridPos": {"x": 8, "y": 21, "w": 8, "h": 5},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(tutorbridge_logins_total{application=\"tutorbridge\",result=\"failure\"})", "legendFormat": "Failure"}],
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "values": false}}
+    },
+    {
+      "id": 11, "title": "Current open posts", "type": "stat",
+      "gridPos": {"x": 16, "y": 21, "w": 8, "h": 5},
+      "datasource": {"type": "prometheus", "uid": "tutorbridge-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(tutorbridge_posts_open{application=\"tutorbridge\"})", "legendFormat": "Open"}],
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "values": false}}
+    }
+  ]
+}

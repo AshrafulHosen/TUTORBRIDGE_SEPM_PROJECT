@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign in · TutorBridge</title>
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="auth-body">
+    <main class="auth-container">
+        <div class="auth-card">
+            <div class="brand auth-brand">
+                <span class="brand-mark" aria-hidden="true">TB</span>
+                <span class="brand-name">TutorBridge</span>
+            </div>
+            <h1 class="auth-heading">Sign in to your account</h1>
+            <p class="auth-subheading">Khulna tuition matching for guardians and tutors.</p>
+
+            <div id="auth-banner" class="alert alert-warning hidden" role="status"></div>
+            <div id="auth-error" class="alert alert-error hidden" role="alert"></div>
+
+            <form id="login-form" novalidate>
+                <div class="field">
+                    <label for="login-email">Email</label>
+                    <input id="login-email" name="email" type="email" autocomplete="email" required placeholder="you@example.com">
+                    <p id="err-email" class="field-error" aria-live="polite"></p>
+                </div>
+
+                <div class="field">
+                    <label for="login-password">Password</label>
+                    <div class="password-wrap">
+                        <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+                        <button type="button" class="btn btn-ghost password-toggle" data-toggle-for="login-password" aria-label="Show password">Show</button>
+                    </div>
+                    <p id="err-password" class="field-error" aria-live="polite"></p>
+                </div>
+
+                <button id="login-submit" type="submit" class="btn btn-primary btn-full">Sign in</button>
+            </form>
+
+            <p class="auth-footer">
+                New to TutorBridge? <a href="/register.html">Create an account</a>
+            </p>
+        </div>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+</body>
+</html>
