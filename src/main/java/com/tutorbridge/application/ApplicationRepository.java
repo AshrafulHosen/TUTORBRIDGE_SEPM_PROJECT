@@ -33,4 +33,12 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     long countByPostIdAndStatus(Long postId, ApplicationStatus status);
 
     long countByCreatedAtAfter(Instant since);
+
+    @Query(value = """
+            select (created_at at time zone 'Asia/Dhaka')::date as application_day, count(*)
+            from applications
+            where created_at >= :from and created_at < :until
+            group by application_day
+            """, nativeQuery = true)
+    List<Object[]> countByDhakaDay(@Param("from") Instant from, @Param("until") Instant until);
 }

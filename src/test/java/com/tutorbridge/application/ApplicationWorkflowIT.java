@@ -10,6 +10,8 @@ import com.tutorbridge.catalog.Area;
 import com.tutorbridge.catalog.AreaRepository;
 import com.tutorbridge.catalog.Subject;
 import com.tutorbridge.catalog.SubjectRepository;
+import com.tutorbridge.demo.DemoMode;
+import com.tutorbridge.demo.dto.DemoDtos.DemoRequest;
 import com.tutorbridge.support.IntegrationTest;
 import com.tutorbridge.tuition.PostStatus;
 import com.tutorbridge.tuition.TuitionPost;
@@ -19,6 +21,7 @@ import com.tutorbridge.user.TutorProfile;
 import com.tutorbridge.user.TutorProfileRepository;
 import com.tutorbridge.user.User;
 import com.tutorbridge.user.UserRepository;
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -290,6 +293,70 @@ class ApplicationWorkflowIT extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].id").value(own.getId()));
+    }
+
+    @Test
+    void committedWorkflowDeliversScopedNotificationsAndReadAllDoesNotLeak() throws Exception {
+        Account guardian = account(Role.GUARDIAN, false, "01911000132");
+        Account selectedTutor = account(Role.TUTOR, true, "01711000132");
+        Account otherTutor = account(Role.TUTOR, true, "01711000133");
+        TuitionPost post = post(guardian.user());
+        String applyPath = "/api/posts/" + post.getId() + "/applications";
+        long selectedId = json(call(HttpMethod.POST, applyPath, selectedTutor.token(),
+                new ApplyRequest("Ready to teach"))
+                .andExpect(status().isCreated()).andReturn()).get("id").asLong();
+        call(HttpMethod.POST, applyPath, otherTutor.token(), new ApplyRequest("Also ready"))
+                .andExpect(status().isCreated());
+        call(HttpMethod.GET, "/api/notifications", guardian.token(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(2))
+                .andExpect(jsonPath("$.items[0].type").value("APPLICATION_SUBMITTED"))
+                .andExpect(jsonPath("$.items[0].link").value("#post/" + post.getId()));
+        call(HttpMethod.GET, "/api/notifications", selectedTutor.token(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(0));
+        call(HttpMethod.POST, applyPath, selectedTutor.token(), new ApplyRequest("Duplicate"))
+                .andExpect(status().isConflict());
+        call(HttpMethod.GET, "/api/notifications", guardian.token(), null)
+                .andExpect(jsonPath("$.unreadCount").value(2));
+
+        call(HttpMethod.POST, "/api/applications/" + selectedId + "/shortlist", guardian.token(), null)
+                .andExpect(status().isOk());
+        call(HttpMethod.GET, "/api/notifications", selectedTutor.token(), null)
+                .andExpect(jsonPath("$.items[0].type").value("APPLICATION_SHORTLISTED"))
+                .andExpect(jsonPath("$.items[0].link").value("#applications"));
+        call(HttpMethod.POST, "/api/applications/" + selectedId + "/demo", guardian.token(),
+                new DemoRequest(Instant.now().plusSeconds(172800), DemoMode.ONLINE, "Meeting", null))
+                .andExpect(status().isCreated());
+        call(HttpMethod.GET, "/api/notifications", selectedTutor.token(), null)
+                .andExpect(jsonPath("$.unreadCount").value(2))
+                .andExpect(jsonPath("$.items[0].type").value("DEMO_SCHEDULED"));
+
+        call(HttpMethod.POST, "/api/applications/" + selectedId + "/accept", guardian.token(), null)
+                .andExpect(status().isOk());
+        call(HttpMethod.GET, "/api/notifications", selectedTutor.token(), null)
+                .andExpect(jsonPath("$.unreadCount").value(3))
+                .andExpect(jsonPath("$.items[0].type").value("APPLICATION_ACCEPTED"));
+        var rejected = json(call(HttpMethod.GET, "/api/notifications", otherTutor.token(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(2)).andReturn());
+        assertThat(rejected.get("items").toString()).contains("APPLICATION_REJECTED", "POST_FILLED");
+
+        call(HttpMethod.POST, "/api/notifications/read-all", selectedTutor.token(), null)
+                .andExpect(status().isNoContent());
+        call(HttpMethod.GET, "/api/notifications", selectedTutor.token(), null)
+                .andExpect(jsonPath("$.unreadCount").value(0))
+                .andExpect(jsonPath("$.items[0].read").value(true));
+        call(HttpMethod.GET, "/api/notifications", otherTutor.token(), null)
+                .andExpect(jsonPath("$.unreadCount").value(2));
+        call(HttpMethod.GET, "/api/notifications", guardian.token(), null)
+                .andExpect(jsonPath("$.unreadCount").value(2));
+        call(HttpMethod.POST, "/api/notifications/read-all", guardian.token(), null)
+                .andExpect(status().isNoContent());
+        call(HttpMethod.GET, "/api/notifications", guardian.token(), null)
+                .andExpect(jsonPath("$.unreadCount").value(0));
+        call(HttpMethod.GET, "/api/notifications", otherTutor.token(), null)
+                .andExpect(jsonPath("$.unreadCount").value(2));
     }
 
     private Account account(Role role, boolean completeTutorProfile, String phone) throws Exception {

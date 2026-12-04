@@ -24,4 +24,9 @@ public interface TutorProfileRepository extends JpaRepository<TutorProfile, Long
     List<TutorProfile> findByUserStatus(UserStatus status);
 
     long countByVerifiedFalse();
+
+    long countByVerifiedFalseAndUserStatus(UserStatus status);
+
+    @Query("select profile.user.id, profile.verified from TutorProfile profile where profile.user.id in :ids")
+    List<Object[]> findVerificationByUserIds(@Param("ids") Collection<Long> ids);
 }

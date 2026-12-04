@@ -13,6 +13,9 @@ import org.springframework.data.jpa.domain.Specification;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -30,6 +33,10 @@ public interface TuitionPostRepository extends JpaRepository<TuitionPost, Long>,
     List<TuitionPost> findByStatusInAndGuardianStatus(Collection<PostStatus> statuses, UserStatus guardianStatus);
 
     long countByStatus(PostStatus status);
+
+    @Override
+    @EntityGraph(attributePaths = {"guardian", "area"})
+    Page<TuitionPost> findAll(Pageable pageable);
 
     static Specification<TuitionPost> browse(
             String subject, String area, String classLevel, Integer minSalary) {

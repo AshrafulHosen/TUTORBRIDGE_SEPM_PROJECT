@@ -101,9 +101,9 @@ class AuthIT extends IntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403));
 
-        // Seeded admin passes the ROLE_ADMIN security filter (404 only because AdminController lands on Day 4)
+        // Seeded admin can use the Day-4 admin endpoint.
         call(HttpMethod.GET, "/api/admin/stats", adminToken(), null)
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk());
     }
 
     @Test
