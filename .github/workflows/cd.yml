@@ -1,0 +1,47 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Deploy to Render
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+
+    steps:
+      - name: Trigger Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "RENDER_DEPLOY_HOOK secret is not configured."
+            exit 1
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK"
+
+      - name: Wait for Render health check
+        env:
+          RENDER_URL: ${{ secrets.RENDER_URL }}
+        run: |
+          if [ -z "$RENDER_URL" ]; then
+            echo "RENDER_URL secret is not configured."
+            exit 1
+          fi
+          HEALTH_URL="${RENDER_URL%/}/actuator/health"
+          echo "Polling $HEALTH_URL every 15s for up to 10 minutes..."
+          for attempt in $(seq 1 40); do
+            BODY=$(curl -fsS --max-time 10 "$HEALTH_URL" || true)
+            if echo "$BODY" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"'; then
+              echo "Render health check is UP on attempt $attempt: $BODY"
+              exit 0
+            fi
+            echo "Attempt $attempt/40: waiting for UP (last response: ${BODY:-none})"
+            sleep 15
+          done
+          echo "Timed out waiting for $HEALTH_URL to return UP."
+          exit 1
