@@ -7,6 +7,8 @@ import com.tutorbridge.auth.dto.AuthDtos.UserSummary;
 import com.tutorbridge.common.BadRequestException;
 import com.tutorbridge.common.ConflictException;
 import com.tutorbridge.common.NotFoundException;
+import com.tutorbridge.common.TooManyRequestsException;
+import com.tutorbridge.monitoring.BusinessMetrics;
 import com.tutorbridge.user.GuardianProfile;
 import com.tutorbridge.user.GuardianProfileRepository;
 import com.tutorbridge.user.ProfileService;
@@ -41,6 +43,7 @@ public class AuthService {
     private final LoginRateLimiter loginRateLimiter;
     private final TokenDenylist tokenDenylist;
     private final Clock clock;
+    private final BusinessMetrics businessMetrics;
 
     public AuthService(
             UserRepository userRepository,
@@ -50,7 +53,8 @@ public class AuthService {
             JwtService jwtService,
             LoginRateLimiter loginRateLimiter,
             TokenDenylist tokenDenylist,
-            Clock clock) {
+            Clock clock,
+            BusinessMetrics businessMetrics) {
         this.userRepository = userRepository;
         this.tutorProfileRepository = tutorProfileRepository;
         this.guardianProfileRepository = guardianProfileRepository;
@@ -59,6 +63,7 @@ public class AuthService {
         this.loginRateLimiter = loginRateLimiter;
         this.tokenDenylist = tokenDenylist;
         this.clock = clock;
+        this.businessMetrics = businessMetrics;
     }
 
     @Transactional
@@ -93,20 +98,27 @@ public class AuthService {
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
         String normalizedEmail = normalizeEmail(request.email());
-        loginRateLimiter.checkAllowed(normalizedEmail);
+        try {
+            loginRateLimiter.checkAllowed(normalizedEmail);
 
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
-        if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            loginRateLimiter.recordFailure(normalizedEmail);
-            throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
+            User user = userRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
+            if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+                loginRateLimiter.recordFailure(normalizedEmail);
+                throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
+            }
+
+            if (user.isSuspended()) {
+                throw new DisabledException("Your account has been suspended.");
+            }
+
+            loginRateLimiter.clear(normalizedEmail);
+            AuthResponse response = issueAuthResponse(user);
+            businessMetrics.loginSucceeded();
+            return response;
+        } catch (BadCredentialsException | DisabledException | TooManyRequestsException ex) {
+            businessMetrics.loginFailed();
+            throw ex;
         }
-
-        if (user.isSuspended()) {
-            throw new DisabledException("Your account has been suspended.");
-        }
-
-        loginRateLimiter.clear(normalizedEmail);
-        return issueAuthResponse(user);
     }
 
     public void logout(Jwt jwt) {

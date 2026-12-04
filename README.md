@@ -102,3 +102,58 @@ The repository includes [railway.json](railway.json) configured with `DOCKERFILE
 | **Database** | Render Managed PostgreSQL 16 | Railway Managed PostgreSQL 16 |
 | **Env vars** | Configured in Render Environment tab (`DB_URL`, `JWT_SECRET`, etc.) | Configured in Railway Variables tab using `${{Postgres.*}}` references |
 | **Health check** | `/actuator/health` (polled by Render & `cd.yml`) | `/actuator/health` (configured in `railway.json`) |
+
+## Monitoring
+
+TutorBridge uses Spring Boot Actuator and Micrometer to export Prometheus metrics. The optional
+Docker Compose `monitoring` profile starts Prometheus (15-second scrape interval) and Grafana with
+an automatically provisioned Prometheus data source and TutorBridge dashboard. Prometheus scrapes
+`app:8080/actuator/prometheus` on the internal Compose network. The monitoring web interfaces bind
+to localhost only; this profile does not change Render or Railway deployment.
+
+Actuator exposes `/actuator/health`, `/actuator/info`, `/actuator/metrics`, and
+`/actuator/prometheus`. Health and Prometheus are public for health checks and scraping; info and
+metrics require an authenticated JWT. Other Actuator endpoints, including `env` and `heapdump`,
+are not exposed. The info endpoint reports the application name and version. All metrics have
+`application=tutorbridge`; HTTP request-duration histogram buckets support the P95 latency panel.
+
+| Business metric | Meaning |
+|---|---|
+| `tutorbridge_posts_total` | Successfully committed tuition-post creations (Micrometer counter `tutorbridge.posts.created`; the Prometheus exporter strips its reserved `_created` suffix) |
+| `tutorbridge_applications_submitted_total` | Successfully committed application submissions |
+| `tutorbridge_applications_accepted_total` | Applications transitioned to ACCEPTED, counted once |
+| `tutorbridge_logins_total{result="success"}` | Successful token-issuing logins |
+| `tutorbridge_logins_total{result="failure"}` | Rejected credential, suspended-account, or rate-limited login attempts |
+| `tutorbridge_posts_open` | Current count of OPEN posts, queried from PostgreSQL at scrape time |
+
+Counters are process-lifetime values and reset when the application restarts; the open-post gauge
+reflects current database state. Tags contain no email addresses, user IDs, tokens, or passwords.
+The dashboard also shows HTTP request rate, P95 latency, 5xx percentage, JVM heap, and active
+HikariCP database connections.
+
+1. Copy `.env.example` to a local `.env` and replace the placeholders. In addition to the normal
+   database/JWT/admin variables, set `GRAFANA_ADMIN_USER` and a strong
+   `GRAFANA_ADMIN_PASSWORD`. `.env` is Git-ignored; do not commit it.
+2. Start the stack: `docker compose --profile monitoring up --build -d`.
+3. Confirm containers with `docker compose --profile monitoring ps`, then open:
+   - App health: `http://localhost:8080/actuator/health` (or the host `PORT` in `.env`)
+   - Prometheus targets: `http://localhost:9090/targets` (the `tutorbridge` target should be **UP**)
+   - Grafana: `http://localhost:3000` (sign in using the `.env` Grafana credentials, then open
+     **Dashboards → TutorBridge → TutorBridge — Monitoring**)
+4. To inspect exported data, open `/actuator/prometheus` or query
+   `tutorbridge_posts_total` in Prometheus. Generate local development activity if the
+   counters are still zero. The Grafana dashboard is provisioned automatically; no import is needed.
+5. Stop only the monitoring interfaces with
+   `docker compose --profile monitoring stop prometheus grafana`. To stop the entire local stack
+   while retaining its named data volumes, use `docker compose --profile monitoring down` (without
+   `-v`).
+
+Monitoring screenshots captured from the local stack:
+
+![Prometheus target health showing the TutorBridge target UP](docs/screenshots/monitoring/prometheus-targets.png)
+
+![Provisioned TutorBridge Grafana dashboard showing live monitoring panels](docs/screenshots/monitoring/grafana-dashboard.png)
+
+![TutorBridge Grafana dashboard showing posts, applications, logins, and open-post metrics](docs/screenshots/monitoring/grafana-business-metrics.png)
+
+![TutorBridge Actuator health endpoint reporting UP](docs/screenshots/monitoring/application-health.png)
