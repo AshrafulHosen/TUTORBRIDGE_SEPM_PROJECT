@@ -204,7 +204,10 @@
                         .map(
                             (d) =>
                                 '<div class="card"><strong>' + esc(d.postTitle || "Demo Session") + "</strong>" +
-                                '<div class="stat-label">' + esc(d.scheduledAt) + " · " + esc(d.mode) + " · " + esc(d.location) + "</div></div>"
+                                '<div class="stat-label">Guardian: ' + esc(d.guardianName || "") + " (" + esc(d.guardianPhone || "N/A") + ")</div>" +
+                                '<div class="stat-label">' + esc(new Date(d.scheduledAt).toLocaleString()) + " · " + esc(d.mode) + " · " + esc(d.location) + "</div>" +
+                                (d.notes ? '<div class="stat-label">Notes: ' + esc(d.notes) + "</div>" : "") +
+                                "</div>"
                         )
                         .join("") +
                     "</div>"

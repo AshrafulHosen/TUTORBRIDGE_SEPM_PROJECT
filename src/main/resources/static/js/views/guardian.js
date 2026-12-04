@@ -498,11 +498,17 @@
                 const canEdit = p.status === "OPEN" && apps.length === 0;
                 const canClose = p.status === "OPEN" || p.status === "IN_REVIEW";
                 const canDelete = apps.length === 0;
-                const canReview = p.status === "FILLED";
+                const canReview = p.status === "FILLED" && !p.reviewed;
+                const acceptedBadge = p.acceptedTutorName
+                    ? '<span class="pill pill-accent">Accepted: ' + esc(p.acceptedTutorName) + "</span>"
+                    : "";
+                const reviewedBadge = p.reviewed
+                    ? '<span class="pill">Reviewed</span>'
+                    : "";
 
                 return (
                     '<div class="card card-stack" style="margin-bottom: 16px;">' +
-                    '<div class="toolbar"><div><h2>' + esc(p.title) + "</h2>" + statusPill(p.status) + "</div>" +
+                    '<div class="toolbar"><div><h2>' + esc(p.title) + "</h2>" + statusPill(p.status) + " " + acceptedBadge + " " + reviewedBadge + "</div>" +
                     '<div class="filter-row">' +
                     (canEdit ? '<button id="pd-edit" type="button" class="btn btn-secondary">Edit</button>' : "") +
                     (canClose ? '<button id="pd-close" type="button" class="btn btn-secondary">Close post</button>' : "") +
@@ -638,7 +644,10 @@
                         .map(
                             (d) =>
                                 '<div class="card"><strong>' + esc(d.postTitle || "Demo Session") + "</strong> " +
-                                '<div class="stat-label">' + esc(d.scheduledAt) + " · " + esc(d.mode) + " · " + esc(d.location) + "</div></div>"
+                                '<div class="stat-label">Tutor: ' + esc(d.tutorName || "") + " (" + esc(d.tutorPhone || "N/A") + ")</div>" +
+                                '<div class="stat-label">' + esc(new Date(d.scheduledAt).toLocaleString()) + " · " + esc(d.mode) + " · " + esc(d.location) + "</div>" +
+                                (d.notes ? '<div class="stat-label">Notes: ' + esc(d.notes) + "</div>" : "") +
+                                "</div>"
                         )
                         .join("") +
                     "</div>"
