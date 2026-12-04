@@ -12,6 +12,7 @@ import com.tutorbridge.common.NotFoundException;
 import com.tutorbridge.common.event.DomainEvents;
 import com.tutorbridge.matching.MatchResult;
 import com.tutorbridge.matching.MatchingService;
+import com.tutorbridge.review.ReviewRepository;
 import com.tutorbridge.tuition.dto.PostDtos.CreatePostRequest;
 import com.tutorbridge.tuition.dto.PostDtos.CreatePostResponse;
 import com.tutorbridge.tuition.dto.PostDtos.MinePostResponse;
@@ -53,6 +54,7 @@ public class PostService {
     private final SubjectRepository subjectRepository;
     private final AreaRepository areaRepository;
     private final ApplicationRepository applicationRepository;
+    private final ReviewRepository reviewRepository;
     private final MatchingService matchingService;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -63,6 +65,7 @@ public class PostService {
             SubjectRepository subjectRepository,
             AreaRepository areaRepository,
             ApplicationRepository applicationRepository,
+            ReviewRepository reviewRepository,
             MatchingService matchingService,
             ApplicationEventPublisher eventPublisher) {
         this.tuitionPostRepository = tuitionPostRepository;
@@ -71,6 +74,7 @@ public class PostService {
         this.subjectRepository = subjectRepository;
         this.areaRepository = areaRepository;
         this.applicationRepository = applicationRepository;
+        this.reviewRepository = reviewRepository;
         this.matchingService = matchingService;
         this.eventPublisher = eventPublisher;
     }
@@ -137,7 +141,7 @@ public class PostService {
             if (!post.getGuardian().getId().equals(userId)) {
                 throw new NotFoundException("Post not found.");
             }
-            return toResponse(post);
+            return ownerResponse(post);
         }
         if (role == Role.TUTOR) {
             boolean openToTutors = (post.getStatus() == PostStatus.OPEN || post.getStatus() == PostStatus.IN_REVIEW)
@@ -267,6 +271,18 @@ public class PostService {
         return (parts[0].substring(0, 1) + parts[parts.length - 1].substring(0, 1)).toUpperCase();
     }
 
+    private PostResponse ownerResponse(TuitionPost post) {
+        PostResponse base = toResponse(post);
+        var accepted = applicationRepository.findByPostIdAndStatus(post.getId(), ApplicationStatus.ACCEPTED);
+        return new PostResponse(
+                base.id(), base.guardianId(), base.guardianName(), base.area(), base.subjects(),
+                base.title(), base.classLevel(), base.medium(), base.salary(), base.daysPerWeek(),
+                base.description(), base.status(), base.createdAt(), base.updatedAt(),
+                reviewRepository.existsByPostId(post.getId()),
+                accepted.map(application -> application.getId()).orElse(null),
+                accepted.map(application -> application.getTutor().getName()).orElse(null));
+    }
+
     private static PostResponse toResponse(TuitionPost post) {
         return new PostResponse(
                 post.getId(),
@@ -282,7 +298,10 @@ public class PostService {
                 post.getDescription(),
                 post.getStatus(),
                 post.getCreatedAt(),
-                post.getUpdatedAt());
+                post.getUpdatedAt(),
+                null,
+                null,
+                null);
     }
 
     private record EvaluatedPost(TuitionPost post, MatchResult result) {
