@@ -3,7 +3,10 @@ package com.tutorbridge.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +15,8 @@ import com.tutorbridge.auth.dto.AuthDtos.LoginRequest;
 import com.tutorbridge.auth.dto.AuthDtos.RegisterRequest;
 import com.tutorbridge.common.BadRequestException;
 import com.tutorbridge.common.ConflictException;
+import com.tutorbridge.common.TooManyRequestsException;
+import com.tutorbridge.monitoring.BusinessMetrics;
 import com.tutorbridge.user.GuardianProfile;
 import com.tutorbridge.user.GuardianProfileRepository;
 import com.tutorbridge.user.Role;
@@ -59,6 +64,9 @@ class AuthServiceTest {
     @Mock
     private TokenDenylist tokenDenylist;
 
+    @Mock
+    private BusinessMetrics businessMetrics;
+
     private Clock clock;
     private AuthService authService;
 
@@ -73,7 +81,8 @@ class AuthServiceTest {
                 jwtService,
                 loginRateLimiter,
                 tokenDenylist,
-                clock);
+                clock,
+                businessMetrics);
     }
 
     @Test
@@ -192,6 +201,7 @@ class AuthServiceTest {
 
         verify(loginRateLimiter).recordFailure("sadia@example.com");
         verify(loginRateLimiter).recordFailure("unknown@example.com");
+        verify(businessMetrics, times(2)).loginFailed();
     }
 
     @Test
@@ -203,6 +213,32 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.login(new LoginRequest("spam@example.com", "Valid123")))
                 .isInstanceOf(DisabledException.class);
+        verify(businessMetrics).loginFailed();
+    }
+
+    @Test
+    void successfulLoginCountsOnlyAfterTokenIsIssued() {
+        User user = new User("Sadia", "sadia@example.com", "hash", "01711000666", Role.GUARDIAN);
+        when(userRepository.findByEmailIgnoreCase("sadia@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("Secret123", "hash")).thenReturn(true);
+        when(jwtService.issue(user)).thenReturn("issued-token");
+
+        AuthResponse response = authService.login(new LoginRequest("sadia@example.com", "Secret123"));
+
+        assertThat(response.token()).isEqualTo("issued-token");
+        verify(businessMetrics).loginSucceeded();
+        verify(businessMetrics, never()).loginFailed();
+    }
+
+    @Test
+    void rateLimitedLoginCountsAsFailedAttempt() {
+        doThrow(new TooManyRequestsException("Wait", 60))
+                .when(loginRateLimiter).checkAllowed("sadia@example.com");
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("sadia@example.com", "Secret123")))
+                .isInstanceOf(TooManyRequestsException.class);
+        verify(businessMetrics).loginFailed();
+        verify(userRepository, never()).findByEmailIgnoreCase(anyString());
     }
 
     @Test

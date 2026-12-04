@@ -26,6 +26,20 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+  info:
+    env:
+      enabled: true
+  metrics:
+    tags:
+      application: tutorbridge
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+info:
+  app:
+    name: TutorBridge
+    version: 0.0.1-SNAPSHOT
 
 springdoc:
   swagger-ui:
