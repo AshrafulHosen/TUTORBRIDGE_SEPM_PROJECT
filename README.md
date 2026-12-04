@@ -1,5 +1,8 @@
 # TutorBridge
 
+[![CI](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/ci.yml/badge.svg)](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/ci.yml)
+[![CD](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/cd.yml/badge.svg)](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/cd.yml)
+
 A tuition-matching platform for Khulna built with Java 21, Spring Boot 3.5, PostgreSQL 16, and Spring Security.
 
 ## Roles
@@ -42,6 +45,31 @@ All runtime configuration and credentials are loaded from `.env` (no default pas
 - `develop`: Protected integration branch (PRs require 1 approval and green CI).
 - Feature work uses short-lived branches (`feature/*`, `chore/*`, `fix/*`, `docs/*`) merged via PRs into `develop`.
 - See [Branch Protection Rules](docs/branch-protection.md) for full details.
+
+## CI/CD
+
+TutorBridge automates quality checks on every pull request and deploys automatically from `main` to Render once CI passes.
+
+```mermaid
+flowchart LR
+    F["feature/* PR"] --> CI1["CI (Build, test & coverage)"]
+    CI1 --> D["develop"]
+    D --> R["Release PR (develop -> main)"]
+    R --> CI2["CI on main"]
+    CI2 --> M["main"]
+    M --> CD["CD (Render Deploy Hook + Health Poll)"]
+    CD --> RN["Render Production"]
+```
+
+- **CI (`.github/workflows/ci.yml`):** Runs `sh mvnw -B verify` (unit tests, Testcontainers integration tests, and JaCoCo 70% line-coverage gate), uploads test/coverage reports, and verifies the Docker image builds.
+- **CD (`.github/workflows/cd.yml`):** Triggers after `CI` succeeds on `main` (or via manual `workflow_dispatch`), calls the Render deploy hook, and polls `/actuator/health` every 15 seconds for up to 10 minutes until it returns `UP`.
+
+### Required GitHub Actions Secrets
+
+| Secret | Purpose |
+|---|---|
+| `RENDER_DEPLOY_HOOK` | Render Web Service deploy hook URL (`POST` triggers a fresh Docker deploy with Auto-Deploy off) |
+| `RENDER_URL` | Public base URL of the Render Web Service (e.g., `https://tutorbridge.onrender.com`) used to poll `/actuator/health` |
 
 ## Deployment
 
