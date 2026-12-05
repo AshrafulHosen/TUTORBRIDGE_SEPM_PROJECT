@@ -2,13 +2,24 @@
 
 [![CI](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/ci.yml/badge.svg)](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/ci.yml)
 [![CD](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/cd.yml/badge.svg)](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/cd.yml)
+![Java](https://img.shields.io/badge/Java-21-0f766e)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5-0f766e)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-0f766e)
 
-A tuition-matching platform for Khulna built with Java 21, Spring Boot 3.5, PostgreSQL 16, and Spring Security.
+**TutorBridge** is a tuition-matching platform for Khulna (CSE 3220 Software Engineering Lab project). Guardians post tuition requirements, the Strategy-based matching engine scores compatible tutors across subject, Khulna area, and salary, and both sides move transparently through application, shortlisting, demo scheduling, acceptance, and verified tutor reviews.
+
+- **Live Render URL:** https://tutorbridge.onrender.com *(update to your Render service URL if different)*
+- **Swagger UI:** `/swagger-ui.html` · **Health Check:** `/actuator/health`
 
 ## Roles
-- **ADMIN**: Verifies tutors, suspends and restores accounts, views platform stats and audit logs.
-- **TUTOR** (seller): Completes a tuition profile, browses matched posts, applies, attends demos.
-- **GUARDIAN** (buyer): Posts tuition requirements, reviews matched applicants, shortlists, schedules demos, accepts tutors, and writes reviews.
+
+| Role | Marketplace Side | Core Capabilities |
+|---|---|---|
+| **ADMIN** | Platform Moderator | Verifies tutors, suspends and restores accounts (immediately invalidating active JWTs), monitors platform stats, and inspects the audit log |
+| **TUTOR** | Seller (offers tuition) | Completes profile (subjects, areas, class levels, mediums, salary range), views ranked recommendations, applies, attends demos, and withdraws pending applications |
+| **GUARDIAN** | Buyer (seeks tutor) | Publishes/edits/closes/deletes tuition posts, reviews ranked applicants (phone masked until shortlisted), schedules/reschedules/cancels demos, accepts a tutor, and rates them |
+
+> **Demo & Admin Accounts:** See [Synthetic demo data (opt-in)](#synthetic-demo-data-opt-in) for local `demo` profile credentials (`Demo12345` for `demo.guardian1..5@tutorbridge.example` and `demo.tutor1..15@tutorbridge.example`), and `ADMIN_EMAIL` / `ADMIN_PASSWORD` for the Flyway-seeded `ADMIN`.
 
 ## Tech Stack
 - Java 21, Spring Boot 3.5, Maven (`./mvnw`)
