@@ -2,13 +2,24 @@
 
 [![CI](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/ci.yml/badge.svg)](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/ci.yml)
 [![CD](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/cd.yml/badge.svg)](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/actions/workflows/cd.yml)
+![Java](https://img.shields.io/badge/Java-21-0f766e)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5-0f766e)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-0f766e)
 
-A tuition-matching platform for Khulna built with Java 21, Spring Boot 3.5, PostgreSQL 16, and Spring Security.
+**TutorBridge** is a tuition-matching platform for Khulna (CSE 3220 Software Engineering Lab project). Guardians post tuition requirements, the Strategy-based matching engine scores compatible tutors across subject, Khulna area, and salary, and both sides move transparently through application, shortlisting, demo scheduling, acceptance, and verified tutor reviews.
+
+- **Live Render URL:** https://tutorbridge.onrender.com *(update to your Render service URL if different)*
+- **Swagger UI:** `/swagger-ui.html` · **Health Check:** `/actuator/health`
 
 ## Roles
-- **ADMIN**: Verifies tutors, suspends and restores accounts, views platform stats and audit logs.
-- **TUTOR** (seller): Completes a tuition profile, browses matched posts, applies, attends demos.
-- **GUARDIAN** (buyer): Posts tuition requirements, reviews matched applicants, shortlists, schedules demos, accepts tutors, and writes reviews.
+
+| Role | Marketplace Side | Core Capabilities |
+|---|---|---|
+| **ADMIN** | Platform Moderator | Verifies tutors, suspends and restores accounts (immediately invalidating active JWTs), monitors platform stats, and inspects the audit log |
+| **TUTOR** | Seller (offers tuition) | Completes profile (subjects, areas, class levels, mediums, salary range), views ranked recommendations, applies, attends demos, and withdraws pending applications |
+| **GUARDIAN** | Buyer (seeks tutor) | Publishes/edits/closes/deletes tuition posts, reviews ranked applicants (phone masked until shortlisted), schedules/reschedules/cancels demos, accepts a tutor, and rates them |
+
+> **Demo & Admin Accounts:** See [Synthetic demo data (opt-in)](#synthetic-demo-data-opt-in) for local `demo` profile credentials (`Demo12345` for `demo.guardian1..5@tutorbridge.example` and `demo.tutor1..15@tutorbridge.example`), and `ADMIN_EMAIL` / `ADMIN_PASSWORD` for the Flyway-seeded `ADMIN`.
 
 ## Tech Stack
 - Java 21, Spring Boot 3.5, Maven (`./mvnw`)
@@ -16,6 +27,185 @@ A tuition-matching platform for Khulna built with Java 21, Spring Boot 3.5, Post
 - Spring Security (Stateless HS256 JWT + BCrypt)
 - Springdoc OpenAPI (`/swagger-ui.html`) & Actuator
 - JUnit 5, Mockito, Testcontainers, JaCoCo (70% line coverage gate)
+
+## Architecture
+
+TutorBridge follows a **package-by-feature** layered architecture with stateless JWT security at the edge, thin REST controllers, transactional services enforcing ownership and design patterns, and post-commit domain events for side effects.
+
+```mermaid
+flowchart TD
+    UI["Browser Client (Static HTML / CSS / JS)"] --> SEC["Security Filter Chain (Stateless HS256 JWT + TokenDenylist + CSP)"]
+    SEC --> CTRL["REST Controllers (Auth, Profile, Catalog, Post, Application, Demo, Review, Notification, Admin)"]
+    CTRL --> EX["GlobalExceptionHandler (RFC 7807 ProblemDetail)"]
+    CTRL --> SVC["Domain Services (Auth, Profile, Post, Application, Demo, Review, Admin)"]
+    SVC --> PAT["Design Patterns (ScoreStrategy Matching, ApplicationState Lifecycle)"]
+    SVC --> REPO["Spring Data JPA Repositories"]
+    REPO --> DB["PostgreSQL 16 (Flyway V1 + V2__SeedAdmin)"]
+    SVC -->|ApplicationEventPublisher| EVT["DomainEvents"]
+    EVT -->|AFTER_COMMIT + REQUIRES_NEW| NOTIF["NotificationListener + NotificationFactory"]
+    EVT -->|AFTER_COMMIT + REQUIRES_NEW| AUDIT["AuditListener (AuditLog)"]
+    EVT -->|AFTER_COMMIT| METRICS["BusinessMetrics (Actuator / Prometheus)"]
+    NOTIF --> REPO
+    AUDIT --> REPO
+```
+
+### Package Layout
+
+```text
+com.tutorbridge
+├── config/          SecurityConfig, JwtConfig, JwtProperties, ClockConfig, WebConfig,
+│                    migration/V2__SeedAdmin, DemoDataSeeder (@Profile("demo"))
+├── auth/            AuthController, AuthService, JwtService, LoginRateLimiter,
+│                    TokenDenylist, RevokedToken, StrongPassword, PasswordPolicyValidator, dto/
+├── user/            User, Role, UserStatus, TutorProfile, GuardianProfile,
+│                    ProfileController, ProfileService, repositories, dto/
+├── catalog/         Subject, Area, CatalogController, repositories
+├── tuition/         TuitionPost, PostStatus, PostController, PostService, repository, dto/
+├── matching/        MatchingService, MatchResult, MatchPart,
+│                    strategy/ (ScoreStrategy, SubjectScoreStrategy, LocationScoreStrategy, SalaryScoreStrategy)
+├── application/     Application, ApplicationStatus, ApplicationController, ApplicationService,
+│                    repository, dto/, state/ (ApplicationState, 6 state classes, ApplicationStateFactory)
+├── demo/            DemoMode, DemoSession, DemoController, DemoService, repository, dto/
+├── review/          Review, ReviewController, ReviewService, repository, dto/
+├── notification/    Notification, NotificationController, NotificationService,
+│                    NotificationFactory, NotificationListener, repository, dto/
+├── admin/           AdminController, AdminService, AuditLog, AuditListener, repository, dto/
+├── monitoring/      BusinessMetrics (Micrometer counters & gauges)
+└── common/          BaseEntity, exceptions, InvalidTransitionException, GlobalExceptionHandler,
+                     SecurityProblemHandlers, TakaAmountDeserializer, event/DomainEvents
+```
+
+## Data Model & ER Diagram
+
+Flyway migration [V1__init.sql](src/main/resources/db/migration/V1__init.sql) creates the schema with `1:1`, `1:M`, `M:1`, and `@ManyToMany` relationships:
+
+```mermaid
+erDiagram
+    users ||--o| tutor_profiles : "1:1"
+    users ||--o| guardian_profiles : "1:1"
+    areas ||--o{ guardian_profiles : "home_area (M:1)"
+    tutor_profiles ||--o{ tutor_subjects : "M:M"
+    subjects ||--o{ tutor_subjects : "M:M"
+    tutor_profiles ||--o{ tutor_areas : "M:M"
+    areas ||--o{ tutor_areas : "M:M"
+    tutor_profiles ||--o{ tutor_class_levels : "1:M strings"
+    tutor_profiles ||--o{ tutor_mediums : "1:M strings"
+    users ||--o{ tuition_posts : "guardian (1:M)"
+    areas ||--o{ tuition_posts : "area (1:M)"
+    tuition_posts ||--o{ post_subjects : "M:M"
+    subjects ||--o{ post_subjects : "M:M"
+    tuition_posts ||--o{ applications : "1:M"
+    users ||--o{ applications : "tutor (1:M)"
+    applications ||--o| demo_sessions : "1:1"
+    tuition_posts ||--o| reviews : "1:1"
+    users ||--o{ reviews : "guardian & tutor (M:1)"
+    users ||--o{ notifications : "recipient (1:M)"
+    users ||--o{ audit_logs : "admin (1:M)"
+
+    users {
+        bigint id PK
+        varchar name
+        varchar email UK
+        varchar password_hash
+        varchar phone
+        varchar role
+        varchar status
+    }
+    tutor_profiles {
+        bigint id PK
+        bigint user_id FK
+        varchar institution
+        integer salary_min
+        integer salary_max
+        boolean verified
+        double rating_avg
+        integer rating_count
+    }
+    guardian_profiles {
+        bigint id PK
+        bigint user_id FK
+        bigint home_area_id FK
+        varchar address_line
+    }
+    subjects {
+        bigint id PK
+        varchar name UK
+    }
+    areas {
+        bigint id PK
+        varchar name UK
+    }
+    tutor_subjects {
+        bigint tutor_profile_id PK,FK
+        bigint subject_id PK,FK
+    }
+    tutor_areas {
+        bigint tutor_profile_id PK,FK
+        bigint area_id PK,FK
+    }
+    tutor_class_levels {
+        bigint tutor_profile_id PK,FK
+        varchar class_level PK
+    }
+    tutor_mediums {
+        bigint tutor_profile_id PK,FK
+        varchar medium PK
+    }
+    tuition_posts {
+        bigint id PK
+        bigint guardian_id FK
+        bigint area_id FK
+        varchar title
+        varchar class_level
+        varchar medium
+        integer salary
+        integer days_per_week
+        varchar status
+    }
+    post_subjects {
+        bigint post_id PK,FK
+        bigint subject_id PK,FK
+    }
+    applications {
+        bigint id PK
+        bigint post_id FK
+        bigint tutor_id FK
+        integer match_score
+        varchar status
+    }
+    demo_sessions {
+        bigint id PK
+        bigint application_id FK
+        timestamptz scheduled_at
+        varchar mode
+        varchar location
+    }
+    reviews {
+        bigint id PK
+        bigint post_id FK
+        bigint guardian_id FK
+        bigint tutor_id FK
+        integer rating
+    }
+    notifications {
+        bigint id PK
+        bigint recipient_id FK
+        varchar type
+        varchar message
+        boolean read
+    }
+    audit_logs {
+        bigint id PK
+        bigint admin_id FK
+        varchar action
+        varchar target_type
+        bigint target_id
+    }
+    revoked_tokens {
+        varchar jti PK
+        timestamptz expires_at
+    }
+```
 
 ## Getting Started (Local Development)
 1. Copy `.env.example` to `.env` and fill in local values, or use the `dev` Spring profile with a local PostgreSQL 16 database.
