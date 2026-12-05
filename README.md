@@ -131,6 +131,34 @@ The repository includes [railway.json](railway.json) configured with `DOCKERFILE
 | **Env vars** | Configured in Render Environment tab (`DB_URL`, `JWT_SECRET`, etc.) | Configured in Railway Variables tab using `${{Postgres.*}}` references |
 | **Health check** | `/actuator/health` (polled by Render & `cd.yml`) | `/actuator/health` (configured in `railway.json`) |
 
+## Synthetic demo data (opt-in)
+
+The `demo` Spring profile seeds an isolated demonstration database on startup. Use it only
+with a disposable local PostgreSQL database, for example by setting
+`SPRING_PROFILES_ACTIVE=dev,demo` in the local process environment and starting the app
+with `./mvnw spring-boot:run` (PowerShell: `.\mvnw.cmd spring-boot:run`). Do not enable
+`demo` on Render, Railway, or any production deployment. Seeding runs only if the database
+has no guardian accounts; restarting does not duplicate the fixture. Existing accounts are
+never deleted. The Flyway-seeded admin account still uses your configured `ADMIN_EMAIL`
+and `ADMIN_PASSWORD`—the demo password does not apply to it.
+
+All synthetic guardian and tutor accounts use password `Demo12345`:
+
+| Role | Email addresses |
+|---|---|
+| Guardian | `demo.guardian1@tutorbridge.example` through `demo.guardian5@tutorbridge.example` |
+| Tutor | `demo.tutor1@tutorbridge.example` through `demo.tutor15@tutorbridge.example` |
+| Suspended tutor | `demo.spam@tutorbridge.example` (cannot sign in until restored by an admin) |
+
+The fixture includes 10 posts across OPEN, IN_REVIEW, FILLED and CLOSED; 14 applications
+across all application states; a future demo, a filled-post review, and read/unread
+notifications. Application dates span the last 14 days for the admin chart. Sign in as
+guardian 3 to inspect a filled post and review, guardian 1 to reschedule or cancel the
+active demo, or tutor 4 to view its participant-only demo details. The calendar export
+uses a one-hour event duration because demo sessions have no duration field; times are
+stored in UTC and displayed in Asia/Dhaka. The admin account can inspect verification,
+moderation, all posts, and audit screens.
+
 ## Monitoring
 
 TutorBridge uses Spring Boot Actuator and Micrometer to export Prometheus metrics. The optional

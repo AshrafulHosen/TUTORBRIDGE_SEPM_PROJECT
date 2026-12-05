@@ -177,7 +177,7 @@
             const submitBtn = bodyEl.querySelector("#df-submit");
             form.addEventListener("submit", async (e) => {
                 e.preventDefault();
-                if (!form.scheduledAt.value || !form.location.value.trim()) {
+                if (!form.scheduledAt.value || global.DemoUi.toInstant(form.scheduledAt.value) <= new Date() || !form.location.value.trim()) {
                     global.App.toast("Please enter a future date/time and location.", "error");
                     return;
                 }
@@ -185,7 +185,7 @@
                 submitBtn.textContent = "Scheduling…";
                 try {
                     await global.Api.demos.schedule(applicationId, {
-                        scheduledAt: new Date(form.scheduledAt.value).toISOString(),
+                        scheduledAt: global.DemoUi.toInstant(form.scheduledAt.value).toISOString(),
                         mode: form.mode.value,
                         location: form.location.value.trim(),
                         notes: form.notes.value.trim() || null
@@ -203,13 +203,13 @@
         });
     }
 
-    function openReviewSheet(postId) {
-        let selectedRating = 5;
+    function openReviewSheet(postId, existingReview) {
+        let selectedRating = existingReview ? existingReview.rating : 5;
         const starsHtml = [1, 2, 3, 4, 5]
             .map(
                 (n) =>
                     '<button type="button" class="star-btn' +
-                    (n === 5 ? " selected" : "") +
+                    (n <= selectedRating ? " selected" : "") +
                     '" data-rating="' +
                     n +
                     '">' +
@@ -224,11 +224,11 @@
             starsHtml +
             "</div></div>" +
             '<div class="field"><label for="rf-comment">Review comment</label>' +
-            '<textarea id="rf-comment" name="comment" rows="3" maxlength="500" placeholder="Share how the tuition went…"></textarea></div>' +
-            '<button id="rf-submit" type="submit" class="btn btn-primary btn-full">Submit review</button>' +
+            '<textarea id="rf-comment" name="comment" rows="3" maxlength="500" placeholder="Share how the tuition went…">' + esc(existingReview ? existingReview.comment || "" : "") + '</textarea></div>' +
+            '<button id="rf-submit" type="submit" class="btn btn-primary btn-full">' + (existingReview ? "Save review" : "Submit review") + '</button>' +
             "</form>";
 
-        global.App.openSheet("Rate Tutor", html, (bodyEl) => {
+        global.App.openSheet(existingReview ? "Edit Review" : "Rate Tutor", html, (bodyEl) => {
             const stars = bodyEl.querySelectorAll(".star-btn");
             stars.forEach((btn) => {
                 btn.addEventListener("click", () => {
@@ -244,18 +244,20 @@
                 submitBtn.disabled = true;
                 submitBtn.textContent = "Submitting…";
                 try {
-                    await global.Api.reviews.create(postId, {
+                    const payload = {
                         rating: selectedRating,
                         comment: form.comment.value.trim() || null
-                    });
-                    global.App.toast("Review submitted.", "success");
+                    };
+                    if (existingReview) await global.Api.reviews.update(existingReview.id, payload);
+                    else await global.Api.reviews.create(postId, payload);
+                    global.App.toast(existingReview ? "Review updated." : "Review submitted.", "success");
                     global.App.closeSheet();
                     await global.App.refresh();
                 } catch (err) {
                     global.App.toast(err.message || "Could not submit review.", "error");
                 } finally {
                     submitBtn.disabled = false;
-                    submitBtn.textContent = "Submit review";
+                    submitBtn.textContent = existingReview ? "Save review" : "Submit review";
                 }
             });
         });
@@ -296,9 +298,20 @@
             esc(app.coverNote || "No cover note provided.") +
             "</p></div>" +
             '<div class="filter-row">' + actionsHtml + "</div>" +
+            '<section class="card"><h3>Latest tutor reviews</h3><div id="applicant-reviews" class="stat-label">Loading reviews…</div></section>' +
             "</div>";
 
         global.App.openSheet("Applicant Details", html, (bodyEl) => {
+            const reviewsEl = bodyEl.querySelector("#applicant-reviews");
+            if (tutor.id) {
+                global.Api.reviews.forTutor(tutor.id).then((reviews) => {
+                    if (!reviewsEl.isConnected) return;
+                    reviewsEl.innerHTML = reviews.length ? reviews.slice(0, 5).map((review) =>
+                        '<div class="review-item"><strong>' + esc(review.rating) + '/5</strong> · ' + esc(review.guardianName || "Guardian") +
+                        '<div class="stat-label">' + esc(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium" }).format(new Date(review.createdAt))) + '</div><p>' +
+                        esc(review.comment || "No comment.") + '</p></div>').join("") : "No reviews yet.";
+                }).catch((err) => { if (reviewsEl.isConnected) reviewsEl.textContent = err.message || "Could not load reviews."; });
+            } else reviewsEl.textContent = "Reviews unavailable.";
             const shortlistBtn = bodyEl.querySelector("#app-shortlist-btn");
             if (shortlistBtn) {
                 shortlistBtn.addEventListener("click", async () => {
@@ -490,7 +503,9 @@
                     global.Api.posts.get(params.id),
                     global.Api.applications.forPost(params.id)
                 ]);
-                return { post, applicants: applicants || [], activeTab: "NEW" };
+                const accepted = (applicants || []).find((a) => a.id === post.acceptedApplicationId);
+                const reviews = post.reviewed && accepted ? await global.Api.reviews.forTutor(accepted.tutor.id) : [];
+                return { post, applicants: applicants || [], review: reviews.find((r) => r.postId === post.id) || null, activeTab: "NEW" };
             },
             render(data) {
                 const p = data.post;
@@ -514,10 +529,14 @@
                     (canClose ? '<button id="pd-close" type="button" class="btn btn-secondary">Close post</button>' : "") +
                     (canDelete ? '<button id="pd-delete" type="button" class="btn btn-danger">Delete</button>' : "") +
                     (canReview ? '<button id="pd-review" type="button" class="btn btn-primary">Leave review</button>' : "") +
+                    (data.review ? '<button id="pd-edit-review" type="button" class="btn btn-secondary">Edit review</button>' +
+                        '<button id="pd-delete-review" type="button" class="btn btn-danger">Delete review</button>' : "") +
                     "</div></div>" +
                     '<div class="stat-label">' + esc((p.subjects || []).join(", ")) + " · " + esc(p.area) + " · " + esc(p.classLevel) + " (" + esc(p.medium) + ")</div>" +
                     "<div><strong>" + esc(p.salary) + " BDT/month</strong> · " + esc(p.daysPerWeek) + " days/week</div>" +
                     (p.description ? "<p>" + esc(p.description) + "</p>" : "") +
+                    (data.review ? '<div class="card review-item"><strong>Your review: ' + esc(data.review.rating) + '/5</strong><p>' +
+                        esc(data.review.comment || "No comment.") + '</p></div>' : "") +
                     "</div>" +
                     '<div class="tabs" role="tablist">' +
                     '<button type="button" class="tab-btn active" data-tab="NEW">New</button>' +
@@ -622,6 +641,15 @@
 
                 const revBtn = root.querySelector("#pd-review");
                 if (revBtn) revBtn.addEventListener("click", () => openReviewSheet(p.id));
+                const editReview = root.querySelector("#pd-edit-review");
+                if (editReview) editReview.addEventListener("click", () => openReviewSheet(p.id, data.review));
+                const deleteReview = root.querySelector("#pd-delete-review");
+                if (deleteReview) deleteReview.addEventListener("click", async () => {
+                    if (!await global.App.confirm("Delete your review", "Delete your review for this tutor? This updates their public rating and you can submit a new review later.", "Delete review", true)) return;
+                    deleteReview.disabled = true;
+                    try { await global.Api.reviews.remove(data.review.id); global.App.toast("Review deleted.", "success"); await global.App.refresh(); }
+                    catch (err) { global.App.toast(err.message || "Could not delete review.", "error"); deleteReview.disabled = false; }
+                });
             }
         },
         demos: {
@@ -645,14 +673,16 @@
                             (d) =>
                                 '<div class="card"><strong>' + esc(d.postTitle || "Demo Session") + "</strong> " +
                                 '<div class="stat-label">Tutor: ' + esc(d.tutorName || "") + " (" + esc(d.tutorPhone || "N/A") + ")</div>" +
-                                '<div class="stat-label">' + esc(new Date(d.scheduledAt).toLocaleString()) + " · " + esc(d.mode) + " · " + esc(d.location) + "</div>" +
+                                '<div class="stat-label">' + esc(global.DemoUi.format(d.scheduledAt)) + " · " + esc(d.mode) + " · " + esc(d.location) + "</div>" +
                                 (d.notes ? '<div class="stat-label">Notes: ' + esc(d.notes) + "</div>" : "") +
+                                '<button type="button" class="btn btn-secondary js-demo-details" data-id="' + esc(d.id) + '">Details</button>' +
                                 "</div>"
                         )
                         .join("") +
                     "</div>"
                 );
-            }
+            },
+            afterRender(root) { root.querySelectorAll(".js-demo-details").forEach((btn) => btn.onclick = () => global.DemoUi.open(btn.dataset.id, "GUARDIAN")); }
         },
         settings: {
             title: "Settings",
