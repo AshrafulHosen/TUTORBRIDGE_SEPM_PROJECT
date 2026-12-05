@@ -51,6 +51,8 @@ class DemoDataSeederIT {
         assertThat(users.countByRole(Role.GUARDIAN)).isEqualTo(5);
         assertThat(users.countByRole(Role.TUTOR)).isEqualTo(16);
         assertThat(posts.count()).isEqualTo(10);
+        assertThat(posts.findAll()).allSatisfy(post ->
+            assertThat(post.getTitle()).startsWith(post.getClassLevel() + " "));
         assertThat(applications.count()).isEqualTo(14);
         assertThat(demos.count()).isEqualTo(1);
         assertThat(reviews.count()).isEqualTo(1);
