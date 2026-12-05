@@ -207,12 +207,101 @@ erDiagram
     }
 ```
 
+## API Endpoints
+
+Interactive API documentation is served at `/swagger-ui.html` (OpenAPI JSON at `/v3/api-docs`). Every `/api/**` endpoint except registration and login requires a valid `Authorization: Bearer <jwt>` token.
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | Register as `GUARDIAN` or `TUTOR`, create empty profile, return JWT (`201`) |
+| `POST` | `/api/auth/login` | Public | Authenticate credentials (rate-limited 5/min/email), return JWT (`200`) |
+| `POST` | `/api/auth/logout` | Authenticated | Revoke current token `jti` in `revoked_tokens` (`204`) |
+| `GET` | `/api/auth/me` | Authenticated | Return current authenticated user summary (`200`) |
+| `GET` | `/api/catalog` | Authenticated | List seeded subjects, Khulna areas, class levels, and mediums (`200`) |
+| `GET` | `/api/tutors/me/profile` | `TUTOR` | Fetch tutor profile, completeness %, and `readyToApply` flag (`200`) |
+| `PUT` | `/api/tutors/me/profile` | `TUTOR` | Update tutor profile, subjects, preferred areas, classes, mediums, salary (`200`) |
+| `GET` | `/api/guardians/me/profile` | `GUARDIAN` | Fetch guardian profile and home area (`200`) |
+| `PUT` | `/api/guardians/me/profile` | `GUARDIAN` | Update guardian name, phone, home area, and address (`200`) |
+| `GET` | `/api/tutors/{id}` | Authenticated | Public tutor card without phone number (`200`) |
+| `POST` | `/api/posts` | `GUARDIAN` | Publish tuition post, count matches ≥ 50, emit `PostPublished` (`201`) |
+| `GET` | `/api/posts/mine` | `GUARDIAN` | List guardian's posts with total and new applicant counts (`200`) |
+| `GET` | `/api/posts/{id}` | Owner / Tutor (open) / `ADMIN` | View post details (`404` for unauthorized guardians) (`200`) |
+| `PUT` | `/api/posts/{id}` | Owner `GUARDIAN` | Edit post while `OPEN` with zero applications (`200` / `409`) |
+| `PATCH` | `/api/posts/{id}/close` | Owner `GUARDIAN` | Close an `OPEN` or `IN_REVIEW` post (`200` / `409`) |
+| `DELETE` | `/api/posts/{id}` | Owner `GUARDIAN` | Delete post with zero applications (`204` / `409`) |
+| `GET` | `/api/posts` | `TUTOR` | Browse active posts with subject/area/class/minSalary filters & paging (`200`) |
+| `GET` | `/api/posts/recommended` | `TUTOR` | Ranked recommendations (`score >= 40`) with breakdown & `applied` flag (`200`) |
+| `POST` | `/api/posts/{postId}/applications` | `TUTOR` | Apply with complete profile (once per post), store match score (`201`) |
+| `GET` | `/api/posts/{postId}/applications` | Owner `GUARDIAN` | List applicants by `matchScore` desc (`?status=`), phone masked until shortlisted (`200`) |
+| `GET` | `/api/applications/mine` | `TUTOR` | List tutor's own applications (`200`) |
+| `POST` | `/api/applications/{id}/shortlist` | Owner `GUARDIAN` | Move `APPLIED` → `SHORTLISTED`, revealing tutor phone (`200`) |
+| `POST` | `/api/applications/{id}/reject` | Owner `GUARDIAN` | Reject an `APPLIED`, `SHORTLISTED`, or `DEMO_SCHEDULED` application (`200`) |
+| `POST` | `/api/applications/{id}/accept` | Owner `GUARDIAN` | Atomically accept tutor, mark post `FILLED`, reject other active applicants (`200`) |
+| `POST` | `/api/applications/{id}/withdraw` | Owner `TUTOR` | Withdraw an `APPLIED` application (`200`) |
+| `POST` | `/api/applications/{id}/demo` | Owner `GUARDIAN` | Schedule future demo (`ONLINE` / `IN_PERSON`) from `SHORTLISTED` (`201`) |
+| `GET` | `/api/demos/mine` | `GUARDIAN`, `TUTOR` | List participant demo sessions with both phone numbers (`200`) |
+| `GET` | `/api/demos/{id}` | Participant | View demo session details (`404` for non-participants) (`200`) |
+| `PUT` | `/api/demos/{id}` | Owner `GUARDIAN` | Reschedule demo session to a future timestamp (`200`) |
+| `DELETE` | `/api/demos/{id}` | Owner `GUARDIAN` | Cancel demo and return application to `SHORTLISTED` (`204`) |
+| `POST` | `/api/posts/{postId}/review` | Owner `GUARDIAN` | Create one review after post is `FILLED` for the `ACCEPTED` tutor (`201`) |
+| `GET` | `/api/tutors/{tutorId}/reviews` | Authenticated | List a tutor's reviews newest first (`200`) |
+| `PUT` | `/api/reviews/{id}` | Author `GUARDIAN` | Update review and recompute tutor's rating (`200`) |
+| `DELETE` | `/api/reviews/{id}` | Author `GUARDIAN` or `ADMIN` | Delete review and recompute tutor's rating (`204`) |
+| `GET` | `/api/notifications` | Authenticated | Fetch unread count and latest 30 notifications (`200`) |
+| `POST` | `/api/notifications/read-all` | Authenticated | Mark all notifications for current user as read (`204`) |
+| `GET` | `/api/admin/stats` | `ADMIN` | User/post counts, 14-day application chart (`Asia/Dhaka`), fill rate, pending verifications (`200`) |
+| `GET` | `/api/admin/users` | `ADMIN` | Paginated user directory with `q`, `role`, and `pending` filters (`200`) |
+| `POST` | `/api/admin/users/{id}/verify` | `ADMIN` | Verify tutor profile (`409` for non-tutors) (`200`) |
+| `POST` | `/api/admin/users/{id}/suspend` | `ADMIN` | Suspend user (`409` for admins), revoking active access on next request (`200`) |
+| `POST` | `/api/admin/users/{id}/restore` | `ADMIN` | Restore a suspended user to `ACTIVE` (`200`) |
+| `GET` | `/api/admin/posts` | `ADMIN` | Paginated list of all tuition posts across statuses (`200`) |
+| `GET` | `/api/admin/audit` | `ADMIN` | Paginated admin audit trail (`200`) |
+
+## Design Patterns
+
+- **Strategy** ([ScoreStrategy.java](src/main/java/com/tutorbridge/matching/strategy/ScoreStrategy.java), [SubjectScoreStrategy.java](src/main/java/com/tutorbridge/matching/strategy/SubjectScoreStrategy.java), [LocationScoreStrategy.java](src/main/java/com/tutorbridge/matching/strategy/LocationScoreStrategy.java), [SalaryScoreStrategy.java](src/main/java/com/tutorbridge/matching/strategy/SalaryScoreStrategy.java), [MatchingService.java](src/main/java/com/tutorbridge/matching/MatchingService.java)): Matching dimensions—subject overlap (`0.5`), Khulna area (`0.3`), and salary linear decay (`0.2`, down to zero at 30% below tutor minimum)—are each encapsulated behind `ScoreStrategy` after class-level and medium hard filters. `MatchingService` validates at startup that configured weights sum to `1.0`, aggregates any ordered Spring-injected strategy list without branching, and produces a clamped `0–100` score with per-criterion explanations.
+- **State** ([ApplicationState.java](src/main/java/com/tutorbridge/application/state/ApplicationState.java), [AbstractApplicationState.java](src/main/java/com/tutorbridge/application/state/AbstractApplicationState.java), [AppliedState.java](src/main/java/com/tutorbridge/application/state/AppliedState.java), [ShortlistedState.java](src/main/java/com/tutorbridge/application/state/ShortlistedState.java), [DemoScheduledState.java](src/main/java/com/tutorbridge/application/state/DemoScheduledState.java), [AcceptedState.java](src/main/java/com/tutorbridge/application/state/AcceptedState.java), [RejectedState.java](src/main/java/com/tutorbridge/application/state/RejectedState.java), [WithdrawnState.java](src/main/java/com/tutorbridge/application/state/WithdrawnState.java), [ApplicationStateFactory.java](src/main/java/com/tutorbridge/application/state/ApplicationStateFactory.java)): Each `ApplicationStatus` maps to a dedicated state object that permits only legal transitions (`shortlist`, `scheduleDemo`, `cancelDemo`, `accept`, `reject`, `withdraw`). `AbstractApplicationState` rejects every disallowed move with `InvalidTransitionException` (HTTP `409`), keeping transition rules local and preventing services from bypassing the lifecycle.
+- **Observer** ([DomainEvents.java](src/main/java/com/tutorbridge/common/event/DomainEvents.java), [NotificationListener.java](src/main/java/com/tutorbridge/notification/NotificationListener.java), [AuditListener.java](src/main/java/com/tutorbridge/admin/AuditListener.java), [BusinessMetrics.java](src/main/java/com/tutorbridge/monitoring/BusinessMetrics.java)): Domain services publish immutable event records (`PostPublished`, `ApplicationSubmitted`, `ApplicationStatusChanged`, `DemoScheduled`, `DemoRescheduled`, `DemoCancelled`, `PostFilled`, `UserSuspended`, `AdminAction`) via `ApplicationEventPublisher`. Listeners react through `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` with `Propagation.REQUIRES_NEW` so notifications, audit entries, and Micrometer counters never fire on rolled-back transactions.
+- **Factory** ([NotificationFactory.java](src/main/java/com/tutorbridge/notification/NotificationFactory.java)): Converts any incoming domain event into targeted `Notification` instances (recipient, type, truncated ≤ 300-character message formatted in `Asia/Dhaka`, and deep link such as `#recommended`, `#post/<id>`, or `#applications`) via a single pattern-matching `switch`, keeping UI copy and routing decoupled from business services.
+
+## Security
+
+- **Stateless JWT Flow** ([JwtConfig.java](src/main/java/com/tutorbridge/config/JwtConfig.java), [JwtService.java](src/main/java/com/tutorbridge/auth/JwtService.java)): Issues 1-hour HS256 JWTs (`sub=userId`, `role`, `name`, `jti`, `iss=tutorbridge`) signed with `JWT_SECRET` (startup fails if `< 32` bytes). `SecurityConfig` sets `SessionCreationPolicy.STATELESS`, ignores CSRF for `/api/**`, and enforces `Content-Security-Policy: script-src 'self'`.
+- **Password Policy & Hashing** ([PasswordPolicyValidator.java](src/main/java/com/tutorbridge/auth/PasswordPolicyValidator.java), [SecurityConfig.java](src/main/java/com/tutorbridge/config/SecurityConfig.java)): Passwords must be 8–72 characters with at least one letter and one digit, hashed using `BCryptPasswordEncoder(12)` (`$2a$12$` prefix verified in `AuthIT`).
+- **Logout & Suspension Enforcement** ([TokenDenylist.java](src/main/java/com/tutorbridge/auth/TokenDenylist.java), [SecurityConfig.java](src/main/java/com/tutorbridge/config/SecurityConfig.java)): `POST /api/auth/logout` stores the token's `jti` until expiry (with hourly `@Scheduled` cleanup). On every API request, `JwtAuthenticationConverter` rejects revoked `jti` values and `SUSPENDED` accounts with HTTP `401`.
+- **Login Rate Limiting & RFC 7807 Errors** ([LoginRateLimiter.java](src/main/java/com/tutorbridge/auth/LoginRateLimiter.java), [GlobalExceptionHandler.java](src/main/java/com/tutorbridge/common/GlobalExceptionHandler.java), [SecurityProblemHandlers.java](src/main/java/com/tutorbridge/common/SecurityProblemHandlers.java)): Login returns the same `401` message for unknown emails and wrong passwords and locks after 5 failed attempts per minute per email with HTTP `429` + `Retry-After`. Both filter-chain security failures and controller exceptions return RFC 7807 `ProblemDetail` JSON.
+- **RBAC Matrix & Ownership Isolation**: Enforced in both URL rules (`SecurityConfig`) and `@PreAuthorize` annotations, with service-layer ownership checks returning `404` (never `403`) when a user probes another user's private resource.
+
+| Resource Group | Public | `GUARDIAN` | `TUTOR` | `ADMIN` |
+|---|---|---|---|---|
+| Static UI, `/api/auth/register`, `/api/auth/login`, `/swagger-ui.html`, `/actuator/health`, `/actuator/prometheus` | Allow | Allow | Allow | Allow |
+| `/api/auth/logout`, `/api/auth/me`, `/api/catalog`, `/api/notifications/**`, `/api/tutors/{id}`, `/api/tutors/{id}/reviews` | `401` | Allow | Allow | Allow |
+| `/api/guardians/me/profile`, `/api/posts` (write/mine/close), `/api/applications/{id}/shortlist\|reject\|accept`, `/api/applications/{id}/demo`, `/api/posts/{id}/review` | `401` | Allow (owner) | `403` | `403` |
+| `/api/tutors/me/profile`, `/api/posts` (browse/recommended), `/api/posts/{id}/applications` (apply), `/api/applications/mine`, `/api/applications/{id}/withdraw` | `401` | `403` | Allow | `403` |
+| `/api/demos/mine`, `/api/demos/{id}` | `401` | Allow (participant) | Allow (participant) | `403` |
+| `/api/reviews/{id}` (`DELETE`) | `401` | Author only | `403` | Allow |
+| `/api/admin/**` | `401` | `403` | `403` | Allow |
+
 ## Getting Started (Local Development)
-1. Copy `.env.example` to `.env` and fill in local values, or use the `dev` Spring profile with a local PostgreSQL 16 database.
-2. Run tests and coverage verification:
+1. Start a local PostgreSQL 16 database matching [application-dev.yml](src/main/resources/application-dev.yml) (`tutorbridge` / `tutorbridge` / `tutorbridge-dev-only` on `localhost:5432`), or supply env vars for your own instance.
+2. Run the application with the `dev` profile (or add `,demo` for disposable sample data):
+   ```bash
+   SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
+   ```
+3. Run unit tests, Testcontainers integration tests, and the JaCoCo coverage gate:
    ```bash
    ./mvnw verify
    ```
+
+## Testing
+
+| Suite | Runner | Scope | Count |
+|---|---|---|---:|
+| Unit Tests (`*Test`) | Maven Surefire | Services (Mockito), matching strategies, state transitions, notification factory, rate limiter, JWT, exception handler | **176** (19 classes) |
+| Integration Tests (`*IT`) | Maven Failsafe + Testcontainers PostgreSQL 16 | End-to-end MockMvc HTTP, Flyway schema, RBAC, workflows, CRUD, admin, notifications, Actuator metrics, demo seeder | **58** (10 classes) |
+| **Total** | `./mvnw verify` | Merged JaCoCo line coverage across `119` classes (minimum gate: `70%`) | **234** (**95.77%** line coverage) |
+
+CI runs `sh mvnw -B verify` on every pull request and push to `develop` and `main`, uploads Surefire/Failsafe and JaCoCo reports as workflow artifacts, and verifies the Docker image builds.
 
 ## Run with Docker
 All runtime configuration and credentials are loaded from `.env` (no default passwords are embedded in `docker-compose.yml`).
@@ -231,10 +320,11 @@ All runtime configuration and credentials are loaded from `.env` (no default pas
    - Swagger UI: `http://localhost:${PORT}/swagger-ui.html`
 
 ## Git Workflow & Branch Protection
-- `main`: Protected release branch.
-- `develop`: Protected integration branch (PRs require 1 approval and green CI).
-- Feature work uses short-lived branches (`feature/*`, `chore/*`, `fix/*`, `docs/*`) merged via PRs into `develop`.
-- See [Branch Protection Rules](docs/branch-protection.md) for full details.
+- `main`: Protected release branch (accepts release PRs from `develop` and triggers production CD).
+- `develop`: Protected default integration branch (daily feature/fix/chore PRs require 1 approval and green CI).
+- Feature work uses short-lived branches (`feature/*`, `chore/*`, `fix/*`, `docs/*`, `test/*`, `ci/*`) merged via PRs into `develop` with **"Create a merge commit"**.
+- Required status check on both `main` and `develop`: **`CI / Build, test and coverage`**, with **Do not allow bypassing** enforced for admins as well.
+- See [Branch Protection Rules](docs/branch-protection.md) and [CI Failure & Fix Demonstration](docs/ci-cd.md) for rule checklists, screenshots, and CI verification evidence.
 
 ## CI/CD
 
@@ -403,3 +493,11 @@ Monitoring screenshots captured from the local stack:
 ![TutorBridge Grafana dashboard showing posts, applications, logins, and open-post metrics](docs/screenshots/monitoring/grafana-business-metrics.png)
 
 ![TutorBridge Actuator health endpoint reporting UP](docs/screenshots/monitoring/application-health.png)
+
+## Team & Contributions
+
+| Member | Role | Owned Modules & Key Pull Requests |
+|---|---|---|
+| **AshrafulHosen** | Developer A (Team Lead) | Project setup, profiles & shared contracts ([PR #1](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/1)), JWT auth, BCrypt(12), logout & RBAC ([PR #7](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/7)), Docker & Compose ([PR #8](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/8)), GitHub Actions CI ([PR #11](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/11)), Render CD & Blueprint ([PR #19](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/19)), CI failure/fix demo ([PR #24](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/24)), README architecture, ER, API & security docs ([PR #23](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/23)) |
+| **Toufiq Hasan** | Developer B (Member 2) | V1 schema, JPA entities & M:M mappings ([PR #3](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/3)), Tutor/Guardian profiles & Catalog API ([PR #5](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/5)), Strategy matching engine ([PR #6](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/6)), Tuition posts CRUD & recommendations ([PR #10](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/10)), Frontend shell & auth pages ([PR #12](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/12)), Guardian & Tutor UI ([PR #13](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/13)), Railway deployment & docs ([PR #15](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/15)), UI/demo alignment fix ([PR #16](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/16)) |
+| **SadiqBinShahidullah** | Developer C (Member 3) | Application State pattern ([PR #4](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/4)), Application workflow ([PR #9](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/9)), Demo sessions & Reviews CRUD ([PR #14](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/14)), Notifications (Observer + Factory) & Admin/Audit ([PR #17](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/17)), Actuator, Prometheus & Grafana monitoring ([PR #18](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/18)), Admin UI, demo/review UI & `DemoDataSeeder` ([PR #21](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/21)), Demo seed fix ([PR #25](https://github.com/AshrafulHosen/TUTORBRIDGE_SEPM_PROJECT/pull/25)) |
