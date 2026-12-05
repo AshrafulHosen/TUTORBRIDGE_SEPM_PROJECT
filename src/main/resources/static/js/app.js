@@ -101,7 +101,9 @@
         const titleEl = document.getElementById("sheet-title");
         const bodyEl = document.getElementById("sheet-body");
 
-        state.lastFocus = document.activeElement;
+        if (backdrop.classList.contains("hidden")) {
+            state.lastFocus = document.activeElement;
+        }
         titleEl.textContent = title || "Details";
         bodyEl.innerHTML = contentHtml || "";
         backdrop.classList.remove("hidden");
