@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @Order(3)
 public class SalaryScoreStrategy implements ScoreStrategy {
 
-    public static final double DECAY_RANGE = 0.30;
+    public static final double DECAY_RANGE = 0.50;
 
     private final double weight;
 
