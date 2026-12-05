@@ -170,7 +170,7 @@
             suspendUser: (id) => request("POST", "/api/admin/users/" + encodeURIComponent(id) + "/suspend"),
             restoreUser: (id) => request("POST", "/api/admin/users/" + encodeURIComponent(id) + "/restore"),
             posts: (params) => request("GET", "/api/admin/posts" + buildQuery(params)),
-            audit: () => request("GET", "/api/admin/audit")
+            audit: (params) => request("GET", "/api/admin/audit" + buildQuery(params))
         }
     };
 

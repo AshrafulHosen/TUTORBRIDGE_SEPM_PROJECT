@@ -205,14 +205,16 @@
                             (d) =>
                                 '<div class="card"><strong>' + esc(d.postTitle || "Demo Session") + "</strong>" +
                                 '<div class="stat-label">Guardian: ' + esc(d.guardianName || "") + " (" + esc(d.guardianPhone || "N/A") + ")</div>" +
-                                '<div class="stat-label">' + esc(new Date(d.scheduledAt).toLocaleString()) + " · " + esc(d.mode) + " · " + esc(d.location) + "</div>" +
+                                '<div class="stat-label">' + esc(global.DemoUi.format(d.scheduledAt)) + " · " + esc(d.mode) + " · " + esc(d.location) + "</div>" +
                                 (d.notes ? '<div class="stat-label">Notes: ' + esc(d.notes) + "</div>" : "") +
+                                '<button type="button" class="btn btn-secondary js-demo-details" data-id="' + esc(d.id) + '">Details</button>' +
                                 "</div>"
                         )
                         .join("") +
                     "</div>"
                 );
-            }
+            },
+            afterRender(root) { root.querySelectorAll(".js-demo-details").forEach((btn) => btn.onclick = () => global.DemoUi.open(btn.dataset.id, "TUTOR")); }
         },
         profile: {
             title: "My Profile",
