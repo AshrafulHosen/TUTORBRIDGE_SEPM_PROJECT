@@ -145,7 +145,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         for (int i = 0; i < titles.length; i++) {
             TuitionPost post = posts.save(new TuitionPost(guardianUsers.get(i % guardianUsers.size()),
                 areaList.get(i % areaList.size()), new LinkedHashSet<>(Set.of(subjectList.get(i % subjectList.size()))),
-                titles[i], i % 2 == 0 ? "Class 8" : "Class 9", i % 2 == 0 ? "Bangla" : "English",
+                titles[i], "Class " + (8 + i % 3), i % 2 == 0 ? "Bangla" : "English",
                 4500 + i * 300, 4, "Synthetic TutorBridge demonstration tuition in Khulna."));
             postList.add(post);
             history.add(new Object[] {"tuition_posts", post.getId(), 13 - i});
